@@ -1,0 +1,7 @@
+// Bundles the game and stamps it with a version made from its contents, so installed copies know when there is a new one.
+import { build } from 'esbuild'; import { createHash } from 'node:crypto'; import { readFileSync, writeFileSync, readdirSync, mkdirSync, existsSync, copyFileSync } from 'node:fs';
+const files = [...readdirSync('src').filter((f) => f !== 'version.js').map((f) => 'src/' + f), 'public/index.html', 'public/style.css'].sort(), h = createHash('sha256'); for (const f of files) h.update(f).update(readFileSync(f)); if (existsSync('public/snd/index.json')) h.update(readFileSync('public/snd/index.json')); const v = h.digest('hex').slice(0, 10);
+const put = (f, t) => { let o; try { o = readFileSync(f, 'utf8'); } catch { /* new */ } if (o !== t) writeFileSync(f, t); };
+mkdirSync('public/fonts', { recursive: true }); for (const [p, f] of [['barlow-condensed', 'barlow-condensed-latin-500-normal.woff2'], ['barlow-condensed', 'barlow-condensed-latin-700-normal.woff2'], ['saira-stencil-one', 'saira-stencil-one-latin-400-normal.woff2']]) if (!existsSync('public/fonts/' + f)) copyFileSync(`node_modules/@fontsource/${p}/files/${f}`, 'public/fonts/' + f);
+put('src/version.js', `export const VERSION = '${v}';\n`); put('public/version.json', JSON.stringify({ v })); put('public/sw.js', readFileSync('src/sw.js', 'utf8').replaceAll('__VERSION__', v));
+await build({ entryPoints: ['src/game.js'], bundle: true, minify: true, format: 'esm', target: 'es2021', outdir: 'public/js', logLevel: 'warning' }); console.log('version', v);

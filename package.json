@@ -1,0 +1,22 @@
+{
+  "name": "ah-zombie-life",
+  "version": "1.0.0",
+  "description": "A 1 to 4 player co-op zombie shooter for the browser.",
+  "type": "module",
+  "private": true,
+  "license": "UNLICENSED",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test": "node test/levels.mjs && node test/survival.mjs && node test/coop.mjs"
+  },
+  "devDependencies": {
+    "@fontsource/barlow-condensed": "^6.0.1",
+    "@fontsource/saira-stencil-one": "^6.0.1",
+    "esbuild": "^0.28.2",
+    "qrcode-generator": "^2.0.4",
+    "three": "^0.188.0",
+    "wrangler": "^4.177.0"
+  }
+}

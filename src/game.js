@@ -1,918 +1,205 @@
-/*
+// The app: menus, lobby, and the loop that joins input, simulation, network, picture and sound.
+import qrcode from 'qrcode-generator';
+import { TICK, CHARS, CHAR_IDS, COLORS, GUNS, PERKS, ZOMBIES, DIFFS, DROPS, TIER_NAMES } from './data.js';
+import { Sim, playerSpeed, pushFromBus, PR, turn } from './sim.js';
+import { makeMap } from './sim.js';
+import { LEVELS, REWARDS, TAPES, CHAPTERS } from './levels.js';
+import { BARKS } from './barks.js';
+import { View } from './view.js';
+import { World } from './world.js';
+import { Net, pack, unpack, store, rid } from './net.js';
+import * as In from './input.js';
+import * as Snd from './audio.js';
+import { drawHud, sizeHud, pings } from './hud.js';
+import { VERSION } from './version.js';
 
-File Name: game.js
-Author: Robin Calamatta
-Last Modified by: Robin Calamatta
-Date Last Modified: DEC 10, 2014
-Description: This is the main javascript file, this starts by loading the canvas, then all of the assets, such as audio and sprites/spritesheets.
-            All of the variables are defined for the game which are used throughout the game. The game consists of a human player who wanders around avoiding 
-            enemies, there are three types of enemies, one which, if touched, deals 5 damage. One which, if touched deals 10 damage, and then one which deals                   100 damage. The player's objective is to collect all of the surviving sprites on the map while avoiding the threats. there are two powerups for health  
-            , one is a health pack and one is a armour, giving 100 and 150 health. The player can check instructions by walking into the instructions button or                 start the game in the same way. All of the player stats are displayed in the top left corner and when the player dies he is granted the ability to reset             the game by pressing the space bar.
+const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)], ui = $('#ui'), H = Math.hypot, esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const coarse = matchMedia('(pointer: coarse)').matches, set = { q: 'auto', shake: true, blood: true, numbers: true, ...store.get('set', {}) }, saveSet = () => store.set('set', set);
+let me; try { me = sessionStorage.getItem('azl:me') || rid(); sessionStorage.setItem('azl:me', me); } catch { me = rid(); }
+const quality = set.q !== 'auto' ? set.q : coarse ? ((navigator.deviceMemory || 4) >= 6 ? 'medium' : 'low') : 'high'; let view; try { view = new View($('#view'), quality); } catch { ui.className = 'on shade'; ui.innerHTML = '<div class="sheet narrow"><h1>No 3D here</h1><p class="note">This browser could not start 3D graphics. Try an up to date Chrome, Edge, Firefox or Safari, and check that hardware acceleration is on.</p></div>'; throw new Error('no webgl'); }
+const looks = () => { view.gore = set.blood; view.noShake = !set.shake; }; looks();
+const prog = { done: {}, tapes: [], best: 0, ...store.get('prog', {}) }, saveProg = () => store.set('prog', prog), unlocked = () => { const g = ['pistol'], p = []; for (const n in prog.done) { const r = REWARDS[n]; if (r?.gun) g.push(r.gun); if (r?.perk) p.push(r.perk); } return { guns: g, perks: p, slots: prog.done[8] ? 2 : prog.done[3] ? 1 : 0 }; };
+const nextLevel = () => Math.min(10, Math.max(0, ...Object.keys(prog.done).map(Number)) + 1);
 
-*/
+let state = 'title', net = null, code = null, hostId = null, ids = [], sim = null, world = null, cfg = null, checkpoint = null, lastSave = null, acc = 0, outEv = [], paused = false, menuOpen = false, sinceSend = 0, sinceSave = 0, tickN = 0, over = null, overAt = 0, cur = null, lostAt = 0;
+const mine = [{ slot: 0, id: me + '0', src: 'main', name: store.get('name', ''), char: store.get('char', 'dutch'), gear: store.get('gear', { gun: 'pistol', perks: [] }), ready: false }]; const isHost = () => !net || hostId === me;
+const L = { mode: 'campaign', level: nextLevel(), diff: store.get('diff', 'normal'), bots: 0, pub: false, seats: [] };
 
+/* ---------- seats ---------- */
+const mySeats = () => mine.map((l) => ({ id: l.id, dev: me, name: l.name || 'Player' + (l.slot ? ' ' + (l.slot + 1) : ''), char: l.char, gear: l.gear, ready: l.ready }));
+function mergeSeats(dev, list) { const others = L.seats.filter((s) => s.dev !== dev); const order = L.seats.map((s) => s.id); L.seats = [...others, ...list.slice(0, 4)].sort((a, b) => { const i = order.indexOf(a.id), j = order.indexOf(b.id); return (i < 0 ? 99 : i) - (j < 0 ? 99 : j); }).slice(0, 4); // two people can't be the same character
+  const used = new Set(); for (const s of L.seats) { if (!CHARS[s.char] || used.has(s.char)) s.char = CHAR_IDS.find((c) => !used.has(c)); used.add(s.char); } }
+function seatsChanged() { if (isHost()) { mergeSeats(me, mySeats()); shareLobby(); } else net.send({ k: 'seats', list: mySeats() }); if (state === 'lobby') lobby(); }
+function shareLobby() { if (!net || !isHost()) return; net.send({ k: 'lobby', L: { ...L }, state: state === 'play' ? 'play' : 'lobby' }); announce(); }
+function announce() { if (net && isHost()) net.send({ k: 'pub', info: L.pub && L.seats.length < 4 ? { name: L.seats[0]?.name, mode: L.mode === 'campaign' ? `Level ${L.level}: ${LEVELS[L.level - 1].name}` : 'Survival: Bus Depot', n: L.seats.length } : null }); } setInterval(() => { if (L.pub) announce(); }, 45000);
 
-var game = new Phaser.Game(1000, 800, Phaser.AUTO, '', { preload: preload, create: create, update: update, render: render });
-var level = 1;
-
-//preloading all of the assets
-function preload() {
-
-//load the images
-    //game.load.image('hero', 'assets/sprites/bus.png');
-    game.load.image('road', 'assets/backgrounds/A-road.jpg');
-    game.load.image('road2', 'assets/backgrounds/grass.jpg');
-    game.load.spritesheet('innocent', 'assets/sprites/swordguy.png', 48, 32);
-    game.load.spritesheet('ibutton', 'assets/buttons/iButton.png', 262, 62);
-    game.load.spritesheet('button', 'assets/buttons/startButton.png', 264, 80);
-    game.load.spritesheet('hero', 'assets/sprites/mainHero.png', 72, 32);
-    game.load.spritesheet('minion', 'assets/sprites/zombieChicker.png', 65, 37);
-    game.load.spritesheet('minion2', 'assets/sprites/zombieduder.png', 65, 22);
-    game.load.spritesheet('angels', 'assets/sprites/cheer.png', 65, 100);
-    game.load.spritesheet('boss', 'assets/sprites/bossZomb.png', 208, 130);
-    game.load.audio('theme', ['assets/audio/theme.mp3', 'assets/audio/theme.ogg']);
-    game.load.audio('heroDieAudio', ['assets/audio/heroDie.mp3', 'assets/audio/heroDie.ogg']);
-    game.load.audio('zombieDieGirl', ['assets/audio/zombieDieGirl.mp3', 'assets/audio/zombieDieGirl.ogg']);
-    game.load.audio('zombieDieGuy', ['assets/audio/zombieDieGuy.mp3', 'assets/audio/zombieDieGuy.ogg']);
-    game.load.audio('initialize', ['assets/audio/initialize.mp3', 'assets/audio/initialize.ogg']);
-    game.load.audio('zombieSound', ['assets/audio/zombieSound.mp3', 'assets/audio/zombieSound.ogg']);
-    game.load.audio('savior', ['assets/audio/savior.mp3', 'assets/audio/savior.ogg']);
-    game.load.audio('cheer', ['assets/audio/cheer.mp3', 'assets/audio/cheer.ogg']);
-    game.load.audio('pickup', ['assets/audio/pickup.mp3', 'assets/audio/pickup.ogg']);
-    game.load.image('menu', 'assets/sprites/hero.png');
-    game.load.image('healthPack', 'assets/powerups/healthPack.png');
-    game.load.image('armour', 'assets/powerups/armour.png');
-    game.load.image('pauseMenu', 'assets/menus/pauseMenu.png');
-    game.load.spritesheet('zombieDie', 'assets/sprites/zombieDying.png', 100, 100);
-    game.load.spritesheet('zombieGuyDie', 'assets/sprites/zombieGuyDying.png', 100, 100);
-    game.load.spritesheet('bossDie', 'assets/sprites/bossDying.png', 200, 200);
-    game.load.image('bullet', 'assets/sprites/bullet.png');
-    game.load.audio('bulletSound', ['assets/audio/gun.mp3', 'assets/audio/gun.ogg']);
-    
+/* ---------- online ---------- */
+async function goOnline(join) {
+  if (!join) { try { const r = await (await fetch('/api/rooms', { method: 'POST' })).json(); if (!r.code) throw 0; join = r.code; } catch { return note('Could not reach the server. Check your connection and try again.'); } } code = join; hostId = null; ids = []; sessionStorage.setItem('azl:code', code);
+  net = new Net(code, me, { open() { lostAt = 0; }, lost() { lostAt = performance.now(); }, refused(why) { net.close(); net = null; code = null; sessionStorage.removeItem('azl:code'); if (state !== 'title') leave(); note(why === 'full' ? 'That game is full. Four players is the limit.' : 'That game no longer exists. Check the code, or start a new one.'); },
+    message(m) { if (m.from) return fromGuest(m.from, m.m); if (m.k === 'room') return roster(m); if (m.to) m = m.m; if (m.k === 'lobby' && !isHost()) { Object.assign(L, m.L); for (const l of mine) { const s = L.seats.find((q) => q.id === l.id); if (s) l.char = s.char; } if (state === 'title' || state === 'joining') state = 'lobby'; if (state === 'lobby') lobby(); if (m.state === 'lobby' && (state === 'play')) { stopGame(); state = 'lobby'; lobby(); } } if (m.k === 'start' && !isHost()) begin(m.cfg, m.cont); if (m.k === 'save') lastSave = m.d; if (m.k === 'chat') chatLine(m); if (m.k === 'ping') ping(m); if (m.k === 'kick') { leave(); note('There was no free seat left in that game.'); } },
+    binary(b) { if (isHost() || state !== 'play' || !world) return; const { o, z } = unpack(b); const ev = o.ev; delete o.ev; world.push(o, z, performance.now()); if (ev) happen(ev, true); lastSnap = performance.now(); } });
 }
-//declare the arrow keys
-var upKey;
-var downKey;
-var leftKey;
-var rightKey;
-var restartButton;
-var fullScreen = 0;
-
-var bullets;
-var nextFire = 0;
-var fireRate = 100;
-var bulletSound;
-
-//declare all variables
-var zombieHealth = 100;
-var zombie2Health = 100;
-var bossHealth = 100;
-var pickup;
-var cheer
-var healthPack;
-var armour;
-var boss;
-var land;
-var hero;
-var currentSpeed = 0;
-var cursors;
-var group;
-var innocent;
-var innocentsLeft = 0;
-var zombiesLeft = 0;
-var minion = [];
-var minion2 = [];
-var lives = 5;
-var angels;
-var ghouliesLeft;
-
-//sound
-var music;
-var heroDie;
-var zombieDieGirl;
-var zombieDieGuy;
-var initialize;
-var savior;
-var zombieSound;
-var highScore = 0;
-
-var button;
-var iButton;
-
-
-
-var play = 0;
-var pause_label;
-var fullScreen_label;
-//dying animation variables
-var die;
-var bossDie;
-
-var numberOfBaddies = 5;
-var numberOfBaddies2 = 1;
-var numberOfBosses = 0;
-
-var score = 0;
-
-var baddies;
-
-
-//gun stuff
-var multiGunPowerUp = 0;
-
-    //create the game
-function create() {
-    //game.scale.fullScreenScaleMode = Phaser.ScaleManager.EXACT_FIT;
-    //game.input.onDown.add(gofull, this);
-    
-    restartButton = game.input.keyboard.addKey(Phaser.Keyboard.SPACEBAR);
-    upKey = game.input.keyboard.addKey(Phaser.Keyboard.W);
-    downKey = game.input.keyboard.addKey(Phaser.Keyboard.S);
-    leftKey = game.input.keyboard.addKey(Phaser.Keyboard.A);
-    rightKey = game.input.keyboard.addKey(Phaser.Keyboard.D);
-    
-    
-    
-    //play theme music
-    music = game.add.audio('theme',1,true);
-    music.volume=0.3;
-    
-    //add all of the audio files to the game
-    zombieDieGuy = game.add.audio('zombieDieGuy');
-    bulletSound = game.add.audio('bulletSound');
-    cheer = game.add.audio('cheer');
-    cheer.volume = 0.2;
-    pickup = game.add.audio('pickup');
-    initialize = game.add.audio('initialize');
-    initialize.volume=1.0;
-    heroDie = game.add.audio('heroDieAudio');
-    zombieDieGirl = game.add.audio('zombieDieGirl');
-    savior = game.add.audio('savior');
-    savior.volume=1.0;
-    zombieSound = game.add.audio('zombieSound');
-    zombieSound.volume = 0.1;
-    
-    //play the zombie sounds
-    zombieSound.play();
-    
-    
-    
-    //Resize our game world to be a 2000 x 2000 square
-    game.world.setBounds(-1000, -1000, 2000, 2000);
-    
-   
-    
-    //  Our tiled scrolling background
-    land = game.add.tileSprite(0, 0, 1000, 800, 'road');
-    land.fixedToCamera = true;
-    
-    
- 
-    
-    //add group and enable the physics
-    group = game.add.group();
-    group.enableBody = true;
-    group.physicsBodyType = Phaser.Physics.ARCADE;
-    
-    
-    
-    
-    //  To make the sprite move we need to enable Arcade Physics
-    game.physics.startSystem(Phaser.Physics.ARCADE);
-
-    
-    //add the minions to the collision group
-    
-    //minions = game.add.group();
-    //minions.enableBody = true;
-
-    
-    
-    
-   
-    
-    
-    //add the boss minion
-    
-   boss = group.create(game.rnd.integerInRange(-900, 900), game.rnd.integerInRange(-900, 900), 'boss', 30);
-   boss.anchor.setTo(0.5, 0.5);
-   boss.enablebody = true;
-   boss.body.collideWorldBounds = true;
-    boss.body.immovable = 'true';
-    //boss.body.velocity.set(game.rnd.integerInRange(10, 200), game.rnd.integerInRange(10, 200));
-        //boss.body.bounce.set(1, 1);
-   boss.animations.add('move');
-   boss.animations.play('move', 10, true);
-    
-
-    //  Our bullet group
-    bullets = game.add.group();
-    bullets.enableBody = true;
-    bullets.physicsBodyType = Phaser.Physics.ARCADE;
-    bullets.createMultiple(50, 'bullet', 0, false);
-    bullets.setAll('anchor.x', 0.5);
-    bullets.setAll('anchor.y', 0.5);
-    bullets.setAll('outOfBoundsKill', true);
-    bullets.setAll('checkWorldBounds', true);
-    
-    
-    
-    
-    //add the hero and add the anchor to half of the hero's height and weight
-    hero = game.add.sprite(game.world.centerX/2, game.world.centerY, 'hero');
-    hero.anchor.set(0.5);
-    
-     //  This will force it to decelerate and limit its speed
-    game.physics.enable(hero, Phaser.Physics.ARCADE);
-    hero.body.drag.set(0.2);
-    hero.body.maxVelocity.setTo(400, 400);
-    hero.body.collideWorldBounds = true;
-    hero.animations.add('move');
-    
-    //  And enable the Sprite to have a physics body:
-    game.physics.arcade.enable(hero);
-    hero.bringToTop();
-    
-    //make the camera follow the sprite
-    game.camera.follow(hero);
-    
-    
-    //add the start button
-   button = group.create(game.world.centerX/2, 300, 'button', 40);
-   button.anchor.setTo(0.5, 0.5);
-   button.enablebody = true;
-    button.body.collideWorldBounds = true;
-        button.body.immovable = true;
-    
-    //add the instructions button
-    iButton = group.create(game.world.centerX/2, 500, 'ibutton', 45);
-   iButton.anchor.setTo(0.5, 0.5);
-   iButton.enablebody = true;
-        iButton.body.immovable = true;
-    iButton.body.collideWorldBounds = true;
-    
-    //randomly place one health pack at a random time
-    for(var i = 0; i<1; i++){
-        
-        setTimeout(function(){ createHealth(); }, game.rnd.integerInRange(10000, 100000));
-           
-    }
-    
-    //randomly place one health pack at a random time
-    function createHealth(){
-    healthPack = group.create(game.rnd.integerInRange(-1000, 1000), game.rnd.integerInRange(-1000, 1000), 'healthPack', 70);
-           healthPack.anchor.setTo(0.5, 0.5);
-           healthPack.enablebody = true;
-           healthPack.body.collideWorldBounds = true;
-        healthPack.body.immovable = true;
-    }
-    
-    
-    //randomly place one armour pack at a random time
-    for(var i = 0; i<1; i++){
-        
-        setTimeout(function(){ createArmour(); }, game.rnd.integerInRange(10000, 100000));
-           
-    }
-    
-    //randomly place one armour pack at a random time
-    function createArmour(){
-    armour = group.create(game.rnd.integerInRange(-1000, 1000), game.rnd.integerInRange(-1000, 1000), 'armour', 80);
-           armour.anchor.setTo(0.5, 0.5);
-           armour.enablebody = true;
-           armour.body.collideWorldBounds = true;
-        armour.body.immovable = true;
-    }
-    
-    
-    //make the innocent people to be picked up and add animation
-   for (var i = 0; i < 1; i++)
-    {
-        
-        var c = group.create(game.rnd.integerInRange(-900, 900), game.rnd.integerInRange(-900, 900), 'innocent', 17);
-        c.name='innocent'+i;
-        c.body.immovable = true;
-        c.animations.add('wave');
-        c.anchor.setTo(0.5, 0.5);
-        c.animations.play('wave', game.rnd.integerInRange(1, 20), true);
-        innocentsLeft++;
-        
-    }
-    
-    //make the innocent people to be picked up and add animation
-    for (var i = 0; i < 1; i++)
-    {
-        
-        var angel = group.create(game.rnd.integerInRange(-900, 900), game.rnd.integerInRange(-900, 900), 'angels', 18);
-        angel.name='angel'+i;
-        
-        angel.body.immovable = true;
-        angel.animations.add('walk');
-        angel.animations.play('walk', game.rnd.integerInRange(5, 10), true);
-        innocentsLeft++;
-    }
-    
-
-
-
-
-    
-    
-    //enable cursors into the keyboard functions
-
-    
-    cursors = game.input.keyboard.createCursorKeys();
-    
-    
- 
-
-    /*
-        Code for the pause menu
-    */
-    
-    // Create a label to use as a button
-    var pause_label = game.add.text(0, 0, "Pause", { font: "32px Arial", fill: "#ffffff", align: "center" });
-    
-    pause_label.fixedToCamera = true;
-    pause_label.cameraOffset.setTo(875, 20);
-    pause_label.inputEnabled = true;
-    pause_label.events.onInputUp.add(function () {
-        // When the pause button is pressed, we pause the game
-        game.paused = true;
-
-        
-    });
-
-    // Add a input listener that can help us return from being paused
-    game.input.onDown.add(unpause, self);
-
-    // And finally the method that handels the pause menu
-    function unpause(event){
-        // Only act if paused
-        if(game.paused){
-            game.paused = 'false';
-        }
-            
-    };
-    
-    for (var i = 0; i < numberOfBaddies; i++)
-    {
-        //var minion = minions.create(game.world.randomX, game.world.randomY, 'minion');
-        minion[i] = group.create(game.rnd.integerInRange(-900, 900), game.rnd.integerInRange(-900, 900), 'minion', 20);
-        minion[i].name='minion'+i;
-        
-        //minion[i].body.velocity.set(game.rnd.integerInRange(10, 200), game.rnd.integerInRange(10, 200));
-        //minion[i].body.bounce.set(1, 1);
-        minion[i].body.collideWorldBounds = true;
-        minion[i].animations.add('walk');
-        minion[i].animations.play('walk', 10, true);
-        //minion[i].body.immovable = 'true';
-        
-       
-    }
-    
-     //add the minions to the collision group
-   // minions2 = game.add.group();
-    //minions2.enableBody = true;
-    
-    for (var i = 0; i < numberOfBaddies2; i++)
-    {
-        //var minion2 = minions.create(game.world.randomX, game.world.randomY, 'minion');
-        minion2[i] = group.create(game.rnd.integerInRange(-900, 900), game.rnd.integerInRange(-900, 900), 'minion2', 25);
-        minion2[i].name='minion2'+i;
-        //minion2[i].body.velocity.set(game.rnd.integerInRange(10, 200), game.rnd.integerInRange(10, 200));
-        //minion2[i].body.bounce.set(1, 1);
-        //minion2[i].body.immovable = 'true';
-        minion2[i].body.collideWorldBounds = true;
-        minion2[i].animations.add('walk');
-        minion2[i].animations.play('walk', 10, true);
-        
-    }
-    
-   
+let lastSnap = 0;
+function roster(m) {
+  const was = hostId; hostId = m.host; ids = m.ids; if (hostId === me) { L.seats = L.seats.filter((s) => s.dev === me || ids.includes(s.dev)); if (state === 'play') { if (!sim && lastSave) { sim = Sim.load(lastSave); cfg = sim.cfg; acc = 0; toast('You are hosting now', 'The last host left'); } else if (!sim) { stopGame(); state = 'lobby'; note('The host left before the game could be handed over.'); } for (const p of sim?.s.players || []) if (!p.bot && p.dev !== me && !ids.includes(p.dev)) { p.bot = true; p.away = 1; happen([{ e: 'toast', text: p.n + ' left', big: 'The computer takes over' }]); } } mergeSeats(me, mySeats()); shareLobby(); if (was && was !== me && state === 'lobby') note('The host left, so you are hosting now.'); }
+  else { if (was === me) sim = null; net.send({ k: 'seats', list: mySeats() }); } if (state === 'joining') { state = 'lobby'; } if (state === 'lobby') lobby();
 }
-
-//start the update function, the game loop
-function update () {
-  if(play == 1){
-    for(var i = 0; i<minion.length;i++){minion[i].rotation = this.game.physics.arcade.moveToObject(minion[i], hero, 100);}
-    for(var i = 0; i<minion2.length;i++){minion2[i].rotation = this.game.physics.arcade.moveToObject(minion2[i], hero, 100);}
-  
-    
-   boss.rotation = this.game.physics.arcade.moveToObject(boss, hero, 200);
-  }
-    
-    if(bossHealth <=0){
-    setTimeout(function(){ bossHealth = 100;}, 1000);
-    }
-    if(zombieHealth <=0){
-    setTimeout(function(){ zombieHealth = 100;}, 1000);
-    }
-    if(zombie2Health <=0){
-    setTimeout(function(){ zombie2Health = 100;}, 1000);
-    }
-    
-    
-    //do this if the player dies
-   if(lives<=0){
-       
-       play = 0
-       lives = 0;
-       var text = "YOU HAVE DIED, Click Space to Restart";
-        var style = { font: "40px Cursive", fill: "black", align: "center" };
-       var text2 = "Your Score: " + score ;
-       var text3 = "High Score: " + highScore ;
-       hero.kill();
-   
-
-    var x = game.add.text(0, 0, text, style);
-       x.anchor.setTo(0.5, 0.5);
-        x.fixedToCamera = true;
-        x.cameraOffset.setTo(480, 400);
-       var y = game.add.text(0, 0, text2, style);
-       y.anchor.setTo(0.5, 0.5);
-        y.fixedToCamera = true;
-        y.cameraOffset.setTo(480, 500);
-       
-       
-       
-   }
-    //allow the user to restart with the space button if he is dead
-  if(restartButton.isDown){
-      
-      if (play == 0) 
-      {
-    // Restart
-          location.href='';
-      } else 
-      {
-    // Do nothing!
-    
-      }
-      
-  }
-  
-    //add the hero to the collision handler
-    game.physics.arcade.collide(hero, group, collisionHandler, null, this);
-    game.physics.arcade.collide(bullets, group, collisionBulletHandler, null, this);
-    game.physics.arcade.collide(group, group);
-    
-    //set the hero's speed to 0 initially
-    hero.body.velocity.x = 0;
-    hero.body.velocity.y = 0;
-    
-    //bullets
-    if (game.input.activePointer.isDown)
-    {
-        //  Boom!
-        fire();
-       // minion.forEach(game.physics.arcade.moveToPointer, game.physics.arcade, false, 200);
-       
-        
-    }
-    
-    
-    hero.rotation = game.physics.arcade.angleToPointer(hero);
-//change direction and speed of the hero
-   
-    
-    
-  
-     if (leftKey.isDown)
-    {
-        hero.body.velocity.x = -350;
-        hero.animations.play('move', 10, true);
-    }
-    else if (rightKey.isDown)
-    {
-       hero.body.velocity.x = 350;
-        hero.animations.play('move', 10, true);
-    }
-
-    if (upKey.isDown)
-    {
-        hero.body.velocity.y = -350;
-        
-        hero.animations.play('move', 10, true);
-         
-    }else if(downKey.isDown){
-        hero.body.velocity.y = 350;
-        
-        hero.animations.play('move', 10, true);
-    }
-    
-    else
-    {
-        if (currentSpeed > 0)
-        {
-            currentSpeed -= 10;
-            
-        }
-        hero.animations.stop('move', 5, true);
-    }
-
-    if (currentSpeed > 0)
-    {
-        game.physics.arcade.velocityFromRotation(hero.rotation, currentSpeed, hero.body.velocity);
-    }
-    
-
-    land.tilePosition.x = -game.camera.x;
-    land.tilePosition.y = -game.camera.y;
-    
-    
-   
-    
+function fromGuest(id, m) {
+  if (!isHost()) return; if (m.k === 'in') { if (sim) for (const p of m.p) if (p.id?.startsWith(id)) sim.input(p.id, p); return; }
+  if (m.k === 'seats') { mergeSeats(id, m.list.filter((s) => String(s.id).startsWith(id)).map((s) => ({ id: s.id, dev: id, name: String(s.name).slice(0, 14), char: s.char, ready: !!s.ready, gear: s.gear }))); if (!L.seats.some((s) => s.dev === id)) { net.send({ to: id, m: { k: 'kick' } }); return; } if (state === 'play' && sim) { for (const s of L.seats.filter((q) => q.dev === id)) { if (!sim.get(s.id) && sim.s.players.length >= 4) { const b = sim.s.players.find((p) => p.bot && !p.away) || sim.s.players.find((p) => p.bot); if (b) sim.removePlayer(b.id); else continue; } sim.addPlayer({ id: s.id, dev: id, name: s.name, char: s.char, load: s.gear }); } net.send({ to: id, m: { k: 'start', cfg } }); } shareLobby(); if (state === 'lobby') lobby(); }
+  if (m.k === 'chat' && !L.pub) { const s = L.seats.find((q) => q.dev === id); const c = { k: 'chat', n: s?.name || 'Player', i: L.seats.indexOf(s), t: String(m.t).slice(0, 90) }; net.send(c); chatLine(c); } if (m.k === 'ping') { const q = { k: 'ping', x: +m.x, y: +m.y, id: String(m.id) }; net.send(q); ping(q); }
 }
+const setHash = () => `${location.origin}/?join=${code}`;
 
- function collisionBulletHandler (bullet, minion) {
-     if(minion.frame == 30)
-     {
-         if(play==1){
-             bossHealth = bossHealth - 5 ;
-             if(bossHealth == 0){
-                 
-                 die = game.add.sprite(minion.x - 100, minion.y - 100, 'bossDie', 5);
-            die.animations.add('die');
-            die.animations.play('die', 10, true);
-            setTimeout(function(){ die.animations.stop('die', 5, true); die.kill(); }, 800);
-            //play the zombie dying sound
-             minion.kill();
-                 score = score + 100;
-                 
-             }
-         }
-         bullet.kill();
-     }
-     else if(minion.frame == 20)
-     {
-       
-            
-            zombieHealth = zombieHealth - 50;
-            
-            if(zombieHealth == 0)
-            {
-                 if(play==1)
-                 {
-                    die = game.add.sprite(minion.x, minion.y, 'zombieDie', 5);
-                    die.animations.add('die');
-                    die.animations.play('die', 15, true);
-                    setTimeout(function(){ die.animations.stop('die', 5, true); die.kill(); }, 800);
-                    //play the zombie dying sound
-                    zombieDieGirl.play();
-                     minion.kill();
-                     zombieHealth = 100;
-                     score = score + 20;
-                 }
-            }
-         bullet.kill();
-     }
-     else if(minion.frame == 25)
-     {
-         zombie2Health = zombie2Health - 100;
-            
-            if(zombie2Health == 0)
-            {
-         if(play==1){
-             //play the zombie dying sound
-            zombieDieGuy.play();
-            die = game.add.sprite(minion.x, minion.y, 'zombieGuyDie', 5);
-            die.animations.add('die');
-            die.animations.play('die', 15, true);
-             minion.kill();
-             zombie2Health = 100;
-             score = score + 50;
-         }
-            }
-         bullet.kill();
-     }
-     else if(minion.frame == 17)
-     {
-            bullet.kill();
-     }
-     else if(minion.frame == 18)
-     {
-             bullet.kill();
-         
-     }
-     else
-     {
-         setTimeout(function(){ bullet.kill(); }, 10);
-         
-     }
- }
-  
-function collisionHandler (player, veg) {
-
-    //  If the player collides with the innocents, they are saved
-    //  The Innocents frame ID is 17
-            
-    if (veg.frame == 17)
-    {
-         if (play == 1)
-        {
-            
-           savior.play();
-           veg.kill();
-           innocentsLeft--;
-            score = score + 25;
-        }
-        
-    }
-    //innocent angel id is 18
-    else if(veg.frame == 18)
-    {
-         if (play == 1)
-        {
-            
-           cheer.play();
-           veg.kill();
-           innocentsLeft--;
-            score = score + 35;
-        }
-        
-    }
-    //boss id is 30
-    else if(veg.frame == 30)
-    {
-         if (play == 1)
-        {
-            
-            
-            die = game.add.sprite(veg.x - 100, veg.y - 100, 'bossDie', 5);
-            die.animations.add('die');
-            die.animations.play('die', 10, true);
-            setTimeout(function(){ die.animations.stop('die', 5, true); die.kill(); }, 800);
-            //play the zombie dying sound
-            
-            
-            player.kill();
-            veg.kill();
-            setTimeout(function(){ player.revive();}, 2000);
-            lives--;
-            multiGunPowerUp = 0;
-            play = 0;
-            setTimeout(function(){ play = 1}, 10000);
-        }
-        
-        
-    }
-    //zombie girl ID is 20
-    else if(veg.frame == 20)
-    {
-         if (play == 1)
-        {
-            
-            die = game.add.sprite(veg.x, veg.y, 'zombieDie', 5);
-            die.animations.add('die');
-            die.animations.play('die', 15, true);
-            setTimeout(function(){ die.animations.stop('die', 5, true); die.kill(); }, 800);
-            //play the zombie dying sound
-            zombieDieGirl.play();
-            
-            
-            player.kill();
-            veg.kill();
-            setTimeout(function(){ player.revive();}, 2000);
-            lives--;
-            multiGunPowerUp = 0;
-            play = 0;
-            setTimeout(function(){ play = 1}, 10000);
-            
-        }
-    }
-    
-    //zombie guys ID is 25
-    else if(veg.frame == 25)
-    {
-        if (play == 1)
-        {
-            //play the zombie dying sound
-            zombieDieGuy.play();
-            die = game.add.sprite(veg.x, veg.y, 'zombieGuyDie', 5);
-            die.animations.add('die');
-            die.animations.play('die', 15, true);
-            setTimeout(function(){ die.animations.stop('die', 15, true); }, 3000);
-            veg.kill();
-            player.kill();
-            multiGunPowerUp = 0;
-            
-            setTimeout(function(){ player.revive();}, 2000);
-            lives--;
-            play = 0;
-            setTimeout(function(){ play = 1}, 10000);
-        }
-    }
-    
-    //start button's id is 40
-    else if(veg.frame == 40){
-        initialize.play();
-        music.play('',0,1,true);
-        
-        button.animations.add('clicked');
-        button.animations.play('clicked', 5, true);
-        
-        play = 1;
-        setTimeout(function(){ button.animations.stop('click', 5, true); 
-                             button.kill();
-                              iButton.kill();
-                             }, 1000);
-    }
-    
-    //instructions button id is 45
-    else if(veg.frame == 45){
-        initialize.play();
-        
-        iButton.animations.add('click');
-        iButton.animations.play('click', 5, true);
-        iButton.enablebody = true;
-        iButton.body.immovable = true;
-        setTimeout(function(){ iButton.animations.stop('click', 5, true); }, 1000);
-        
-        var t = game.add.sprite(0, 0, 'pauseMenu');
-        t.anchor.setTo(0.5, 0.5);
-        t.fixedToCamera = true;
-        t.cameraOffset.setTo(480, 400);
-        setTimeout(function(){ t.kill() }, 5000);
-        
-       
-    }
-    //heath pack id is 70
-    else if(veg.frame == 70){
-        if(play==1){
-        lives++;
-        veg.kill();
-            pickup.play();
-        }
-    }
-    //armour pack id is 80
-    else if(veg.frame == 80){
-        if(play == 1){
-        //lives = lives + 2;
-        veg.kill();
-            pickup.play();
-            multiGunPowerUp ++;
-             
-            
-        }
-    }
-  //if the hero dies, play this sound.
-    if(lives<=0){
-        heroDie.play();
-    }
-    
-    //if you collect all of the innocents
-    if(innocentsLeft == 0) {
-        level++;
-        
-        numberOfBaddies2 = numberOfBaddies2 + 4;
-        numberOfBaddies = numberOfBaddies + 4;
-        innocentsLeft = 0;
-        preload();
-        //create();
-        //iButton.kill();
-        //button.kill();
-        bossHealth = 100;
-        
-        
-         //add the minions to the collision group
-    
-    //minions = game.add.group();
-    //minions.enableBody = true;
-
-    for (var i = 0; i < numberOfBaddies; i++)
-    {
-        //var minion = minions.create(game.world.randomX, game.world.randomY, 'minion');
-        minion[i] = group.create(game.rnd.integerInRange(-900, 900), game.rnd.integerInRange(-900, 900), 'minion', 20);
-        minion[i].name='minion'+i;
-        
-       //  minion[i].body.velocity.set(game.rnd.integerInRange(10, 200), game.rnd.integerInRange(10, 200));
-       
-        //minion[i].body.bounce.set(1, 1);
-        minion[i].body.collideWorldBounds = true;
-        minion[i].animations.add('walk');
-        minion[i].animations.play('walk', 5, true);
-        //minion[i].body.immovable = 'true';
-       
-    }
-    
-    
-    //add the minions to the collision group
-   // minions2 = game.add.group();
-    //minions2.enableBody = true;
-    
-    for (var i = 0; i < numberOfBaddies2; i++)
-    {
-        //var minion2 = minions.create(game.world.randomX, game.world.randomY, 'minion');
-        minion2[i] = group.create(game.rnd.integerInRange(-900, 900), game.rnd.integerInRange(-900, 900), 'minion2', 25);
-        minion2[i].name='minion'+i;
-        //minion2[i].body.velocity.set(game.rnd.integerInRange(10, 200), game.rnd.integerInRange(10, 200));
-        //minion2[i].body.bounce.set(1, 1);
-        //minion2[i].body.immovable = 'true';
-        minion2[i].body.collideWorldBounds = true;
-        minion2[i].animations.add('walk');
-        minion2[i].animations.play('walk', 5, true);
-        
-    }
-    
-    
-    //add the boss minion
-    for(var i = 0; i<=level; i++){
-   boss = group.create(game.rnd.integerInRange(-900, 900), game.rnd.integerInRange(-900, 900), 'boss', 30);
-   boss.anchor.setTo(0.5, 0.5);
-    
-   boss.enablebody = true;
-   boss.body.collideWorldBounds = true;
-   boss.body.immovable = 'true';
-   boss.body.velocity.set(game.rnd.integerInRange(10, 200), game.rnd.integerInRange(10, 200));
-   boss.body.bounce.set(1, 1);
-   boss.animations.add('move');
-   boss.animations.play('move', 10, true);
-    }
-    
-//make the innocent people to be picked up and add animation
-   for (var i = 0; i < 5; i++)
-    {
-        
-        var c = group.create(game.rnd.integerInRange(-900, 900), game.rnd.integerInRange(-900, 900), 'innocent', 17);
-        c.name='innocent'+i;
-        c.body.immovable = true;
-        c.animations.add('wave');
-        c.anchor.setTo(0.5, 0.5);
-        c.animations.play('wave', game.rnd.integerInRange(1, 20), true);
-        innocentsLeft++;
-        
-    }
-    
-    //make the innocent people to be picked up and add animation
-    for (var i = 0; i < 5; i++)
-    {
-        
-        var angel = group.create(game.rnd.integerInRange(-900, 900), game.rnd.integerInRange(-900, 900), 'angels', 18);
-        angel.name='angel'+i;
-        
-        angel.body.immovable = true;
-        angel.animations.add('walk');
-        angel.animations.play('walk', game.rnd.integerInRange(5, 10), true);
-        innocentsLeft++;
-    }
-        
-        
-    }
+/* ---------- starting and stopping ---------- */
+function launch() {
+  if (!L.seats.length) mergeSeats(me, mySeats());
+  cfg = { mode: L.mode, level: L.level, diff: L.diff, seed: (Math.random() * 1e9) | 0 }; checkpoint = null; sim = new Sim(cfg); for (const s of L.seats) sim.addPlayer({ id: s.id, dev: s.dev, name: s.name, char: s.char, load: s.gear }); const used = new Set(L.seats.map((s) => s.char)); for (let k = 0; k < L.bots && sim.s.players.length < 4; k++) { const c = CHAR_IDS.find((q) => !used.has(q)); used.add(c); sim.addPlayer({ id: 'bot' + k, dev: 'bot', name: CHARS[c].name.split(' ')[0], char: c, bot: true }); } net?.send({ k: 'start', cfg }); begin(cfg); shareLobby();
 }
-
-
-function fire () {
-
-    if (game.time.now > nextFire && bullets.countDead() > 0)
-    {
-    bulletSound.play();
-        nextFire = game.time.now + fireRate;
-
-        var bullet = bullets.getFirstExists(false);
-
-        bullet.reset(hero.x, hero.y);
-        bullet.lifespan=300; 
-        bullet.rotation = game.physics.arcade.moveToPointer(bullet, 1000, game.input.activePointer, 400);
-        
-        if(multiGunPowerUp == 1){
-        var bullet2 = bullets.getFirstExists(false);
-
-        bullet2.reset(hero.x+20, hero.y+5);
-            bullet.lifespan=400; 
-        bullet2.rotation = game.physics.arcade.moveToPointer(bullet2, 2000, game.input.activePointer, 400);
-        
-        
-    
-        var bullet3 = bullets.getFirstExists(false);
-
-        bullet3.reset(hero.x-20, hero.y-5);
-            bullet.lifespan=400; 
-        bullet3.rotation = game.physics.arcade.moveToPointer(bullet3, 2000, game.input.activePointer, 400);
-        }
-        
-        
-    }
-    
-
+function begin(c, cont) {
+  cfg = c; state = 'play'; over = null; menuOpen = paused = false; acc = 0; outEv = []; if (!isHost()) sim = null; world = new World(isHost() ? .034 : .11); for (const l of mine) { l.body = null; l.ready = false; } const lv = c.mode === 'campaign' ? LEVELS[c.level - 1] : null; const map = sim ? sim.map : makeMap(c); map.arena = !!lv?.arena; world.map = map; view.setMap(map, { dark: lv?.dark, arena: lv?.arena }); view.parked = map.bus || null; view.cam.snap = 1; say.q = []; $('#feed').innerHTML = ''; $('#say').innerHTML = ''; show(null); $('#play').hidden = false; In.playing.on = true; lastSnap = performance.now(); if (!cont) toast(lv ? `${lv.n}. ${lv.name}` : 'Bus Depot', lv ? '' : 'See how long you last'); try { if (coarse) navigator.wakeLock?.request('screen').catch(() => {}); } catch { /* fine */ }
 }
+function stopGame() { sim = null; world = null; cur = null; over = null; $('#play').hidden = true; $('#touch').hidden = true; In.playing.on = false; document.body.classList.remove('aim', 'touch'); $('#hud').getContext('2d').clearRect(0, 0, 1e4, 1e4); $('#hurt').style.opacity = 0; }
+function leave() { if (net) { if (isHost()) net.send({ k: 'pub', info: null }); net.close(); net = null; } code = null; hostId = null; L.pub = false; sessionStorage.removeItem('azl:code'); L.seats = []; mine.splice(1); if (state === 'play') stopGame(); state = 'title'; history.replaceState(null, '', '/'); attract(); title(); }
+function toLobby() { stopGame(); state = 'lobby'; if (isHost()) mergeSeats(me, mySeats()); shareLobby(); attract(); lobby(); }
+function fromCheckpoint() { sim = Sim.load(checkpoint); const s = sim.s; s.over = null; for (const p of s.players) { if (p.lent) { p.g.pop(); p.lent = 0; } p.st = 0; p.hp = p.mx; p.inv = 4; p.self = Math.max(1, p.self); p.nd = Math.max(2, p.nd); p.gi = 0; if (s.check) { p.x = s.check.x; p.y = s.check.y; } p.tp += 1000; for (const g of p.g) if (g[3] >= 0) g[3] = Math.max(g[3], GUNS[g[0]].pool / 2 | 0); const live = L.seats.find((q) => q.id === p.id); if (live && !p.id.startsWith('bot')) p.bot = false; } const at = s.players[0]; s.z = s.z.filter((z) => z.quest || H(z.x - at.x, z.y - at.y) > 16); sim.zById = new Map(s.z.map((z) => [z.i, z])); net?.send({ k: 'start', cfg, cont: 1 }); begin(cfg, 1); }
 
-function gofull() {
-    game.scale.startFullScreen();
+/* ---------- a game behind the title ---------- */
+let demo = null; function attract() { if (demo) return; const lvl = [1, 4, 7, 8][Math.random() * 4 | 0], s = new Sim({ mode: 'campaign', level: lvl, diff: 'normal', seed: Math.random() * 1e9 | 0 }); CHAR_IDS.forEach((c, k) => { const p = s.addPlayer({ id: 'd' + k, name: '', char: c, bot: true }); s.give(p, ['lmg', 'drum', 'pump', 'arc'][k], 1, true); }); s.map.arena = false; view.setMap(s.map, {}); view.parked = s.map.bus || null; view.cam.snap = 1; demo = { sim: s, w: new World(.034), acc: 0 }; for (let k = 0; k < 240; k++) s.step(TICK); s.events = []; }
+function runDemo(dt, now) { const d = demo; d.acc = Math.min(.1, d.acc + dt); while (d.acc >= TICK) { d.acc -= TICK; d.sim.step(TICK); for (const p of d.sim.s.players) p.hp = Math.max(p.hp, 60); const s = d.sim.snap(); d.w.push(s.o, s.z, now); view.events(d.sim.events); d.sim.events = []; } const c = d.w.sample(now); if (d.sim.s.over) { demo = null; attract(); return; } if (!c) return; c.o.o = null; const n = c.p.length, wide = innerWidth > 800; view.draw(c, dt, { x: c.p.reduce((a, p) => a + p.x, 0) / n - (wide ? 4.5 : 0), y: c.p.reduce((a, p) => a + p.y, 0) / n, d: 21, r: Math.sin(now / 16000) * .35, e: .9 }); }
 
+/* ---------- one player on this device ---------- */
+function control(l, dt, now) {
+  const p = world.last?.p.find((q) => q.id === l.id); if (!p) return null; let b = l.body; if (!b || b.tp !== p.tp) b = l.body = { x: p.x, y: p.y, a: p.a, tp: p.tp, dash: 0, dcd: 0, dn: b?.dn, cd: 0 }; const busy = menuOpen || !$('#chat').hidden, aimAt = l.src === 'main' && In.last.kind === 'keys' ? view.pick(In.mouse.x, In.mouse.y) : null, i = busy ? { mx: 0, my: 0, a: null, f: 0, u: 0, n: l.n || {} } : In.read(l.src, b, aimAt); l.n = i.n; if (i.n.menu !== undefined) { if (l.mn !== undefined && i.n.menu !== l.mn) toggleMenu(); l.mn = i.n.menu; }
+  if (i.a === null && i.f && i.pad !== undefined) { i.a = b.a; i.assist = 1; } let a = i.a; if (a === null) a = i.mx || i.my ? turn(b.a, Math.atan2(i.my, i.mx), dt * 10) : b.a; else if (i.assist && cur) { let best = null, bd = .3; const g = GUNS[p.g[p.gi]?.[0]]; for (const z of cur.z) { if (!z.st) continue; const d = H(z.x - b.x, z.y - b.y); if (d > (g?.range || 20) * .9 || d < .3) continue; const q = Math.abs(turn(0, Math.atan2(z.y - b.y, z.x - b.x) - a, 9)) + d * .004; if (q < bd && world.map.sees(b.x, b.y, z.x, z.y)) { bd = q; best = z; } } if (best) { a = a + turn(0, Math.atan2(best.y - b.y, best.x - b.x) - a, 9) * .82; i.ad = H(best.x - b.x, best.y - b.y); } a = turn(b.a, a, dt * 22); } b.a = a;
+  if (p.st < 2) { b.dcd -= dt; if (b.dn === undefined) b.dn = i.n.dash; if (i.n.dash !== b.dn) { b.dn = i.n.dash; if (b.dcd <= 0 && p.st === 0) { b.dcd = 1.5; b.dash = .2; const m = H(i.mx, i.my); b.dx = m > .1 ? i.mx / m : Math.cos(a); b.dy = m > .1 ? i.my / m : Math.sin(a); Snd.play('swing', { v: .35, r: .8 }); } } const v = playerSpeed({ ...p, slow: p.sw, cr: p.cr }, world.last.ry), bus = cur?.bu; if (b.dash > 0) { b.dash -= dt; world.map.move(b, b.dx * 17 * dt, b.dy * 17 * dt, PR); } else if (i.mx || i.my) world.map.move(b, i.mx * v * dt, i.my * v * dt, PR); if (cur && b.dash <= 0 && p.st === 0 && !p.wh) for (const z of cur.z) { const r = ZOMBIES[z.k].r * .8 + PR, dx = b.x - z.x, dy = b.y - z.y, d = H(dx, dy); if (d < r && d > .01 && z.st) { const f = (r - d) * (ZOMBIES[z.k].heavy ? 1 : .35); b.x += dx / d * f; b.y += dy / d * f; } } if (bus) pushFromBus(b, bus); world.map.slide(b, PR);
+    if (mine.length > 1) { const c = view.cam, d = H(b.x - c.x, b.y - c.y); if (d > 15) { b.x += (c.x - b.x) * (1 - 15 / d); b.y += (c.y - b.y) * (1 - 15 / d); world.map.slide(b, PR); } } }
+  const moving = i.mx || i.my ? 1 : 0; l.step = (l.step || 0) + (moving && p.st === 0 ? dt * 3 : 0); if (l.step > 1) { l.step = 0; Snd.play('step', { v: .5 }); } if (!isHost()) predict(l, p, i, dt);
+  return { id: l.id, x: r3(b.x), y: r3(b.y), a: r3(a), tp: b.tp, mv: moving, f: i.f, u: i.u, ad: r3(i.ad || 9), d: b.dash > 0 ? 1 : 0, e: i.n.e || 0, r: i.n.r || 0, s: i.n.s || 0, g: i.n.g || 0, b: i.n.b || 0, m: i.n.m || 0, ...(isHost() ? {} : { vt: r3(cur?.t || 0) }) };
 }
-//show the rendered info on the top left corner of the screen including 
-//health remaining and survivors remaining, level and score
-function render () {
+const r3 = (v) => Math.round(v * 1000) / 1000;
+// guests see and hear their own shots at once; the host still decides what they hit
+function predict(l, p, i, dt) { const b = l.body, slot = p.g[p.gi]; if (!slot) return; const g = GUNS[slot[0]]; b.cd -= dt; if (!i.f || b.cd > 0 || p.rl > 0 || slot[2] <= 0 || p.st > 1 || p.wh || g.lob || g.chain) return; b.cd = g.rate / ((p.pk.includes('tap') ? 1.33 : 1) * (world.last.ry ? 1.2 : 1)); const x = b.x + Math.cos(b.a) * .55, y = b.y + Math.sin(b.a) * .55, an = [], ln = []; for (let k = 0; k < (g.pellets || 1); k++) { const a = b.a + (Math.random() + Math.random() - 1) * g.spread; let d = world.map.ray(x, y, a, g.range); if (!g.pierce) for (const z of cur.z) { const dx = z.x - x, dy = z.y - y, t = dx * Math.cos(a) + dy * Math.sin(a); if (t > 0 && t < d && Math.abs(-dx * Math.sin(a) + dy * Math.cos(a)) < ZOMBIES[z.k].r + .15) d = t; } an.push(a); ln.push(d); } happen([{ e: 'shot', p: l.id, x, y, a: b.a, g: slot[0], t: slot[1], an, l: ln }]); }
 
-	//game.debug.inputInfo(32, 32);
-    game.debug.text("" + innocentsLeft + " survivors left", 32, 32);
-    game.debug.text("Lives: " + lives, 32, 50);
-    game.debug.text("Level: "+level, 32, 70);
-    game.debug.text("Score: "+score, 32, 90);
-    game.debug.text("Boss Health: "+bossHealth, 32, 110);
-    //game.debug.text("Zombie Girl Health: "+zombieHealth, 32, 130);
-    //game.debug.text("Zombie Guy Health: "+zombie2Health, 32, 150);
-    
-   
+/* ---------- things that happened ---------- */
+const mineId = (id) => mine.some((l) => l.id === id);
+function happen(list, remote) {
+  if (remote) list = list.filter((e) => !(e.e === 'shot' && mineId(e.p) && !e.path && e.g !== 'thumper')); view.events(list, mine.map((l) => l.id)); const P = (id) => world?.last?.p.find((p) => p.id === id);
+  for (const e of list) { const at = { x: e.x, y: e.y }, own = mineId(e.p); switch (e.e) {
+    case 'shot': Snd.play(GUNS[e.g].snd, { ...at, v: own ? .62 : .38, gap: 20 }); if (own) pad(e.p, .25, .5, 70); break; case 'hit': Snd.play('hit', { ...at, v: .32, gap: 45 }); break; case 'die': { const z = ZOMBIES[e.k]; Snd.play('splat', { ...at, v: .45, gap: 60 }); if (Math.random() < .5) Snd.play(z.boss ? 'boss' : z.id === 'hound' ? 'hound' : 'die', { ...at, v: .5, gap: 90, r: z.heavy ? .75 : 1 }); break; }
+    case 'boom': Snd.play(e.gas ? 'gas' : 'boom', { ...at, v: .9, far: 60 }); for (const l of mine) pad(l.id, .7, .5, 220); break; case 'slam': Snd.play('slam', { ...at, v: .9, far: 45 }); break; case 'swing': Snd.play(e.big ? 'slash' : 'swing', { ...at, v: .6 }); break; case 'swipe': Snd.play('swing', { ...at, v: .25, r: .75 }); break; case 'growl': Snd.play(ZOMBIES[e.k].id === 'hound' ? 'hound' : ZOMBIES[e.k].id === 'runner' ? 'scream' : 'groan', { ...at, v: .55, gap: 220 }); break; case 'roar': Snd.play(ZOMBIES[e.k].boss ? 'boss' : 'roar', { ...at, v: 1, far: 60 }); break;
+    case 'reload': Snd.play('reload', { ...at, v: own ? .5 : .15 }); break; case 'dry': if (own) Snd.play('dry', { v: .5 }); break; case 'ouch': if (own) { hurtFlash = 1; Snd.play('hit', { v: .7, r: .7 }); pad(e.p, .9, .4, 160); } break; case 'down': Snd.play('downfx', { v: own ? 1 : .6 }); bark(P(e.p), 'down', own); if (!own) feed(`${e.n} is down`, P(e.p)); break; case 'up': Snd.play('revive', { v: .7 }); if (e.by) bark(P(e.by), 'up', true); else if (e.back) feed(`${e.n} is back`, P(e.p)); break; case 'dead': feed(`${e.n} died`, P(e.p)); Snd.play('lose', { v: .35 }); break;
+    case 'ability': Snd.play(e.c === 'sully' ? 'slash' : 'perk', { ...at, v: .6 }); bark(P(e.p), 'power'); break; case 'perk': if (own) { toast(PERKS[e.k].name, PERKS[e.k].about); Snd.play('perk', { v: .8 }); setTimeout(() => bark(P(e.p), 'perk'), 900); } break; case 'upgrade': Snd.play('upgrade', { ...at, v: .9 }); break; case 'drop': Snd.play('drop', { v: .8 }); toast(DROPS[e.d].name, ''); break; case 'pick': Snd.play('pick', { v: own ? .6 : .15 }); if (own && e.text) feed('+ ' + e.text); break; case 'get': case 'part': Snd.play('chest', { ...at, v: .6 }); break; case 'buy': Snd.play('buy', { ...at, v: .7 }); break; case 'no': if (own) Snd.play('no', { v: .6 }); break; case 'swap': if (own) Snd.play('dry', { v: .35, r: .8 }); break; case 'roll': Snd.play('chest', { ...at, v: .8 }); break;
+    case 'board': Snd.play(e.up ? 'board' : 'rip', { ...at, v: .6 }); break; case 'power': Snd.play('power', { ...at, v: 1, far: 80 }); break; case 'siren': Snd.play('siren', { ...at, v: .8, far: 120 }); break; case 'sirenoff': Snd.play('power', { ...at, v: .7, r: .6 }); break; case 'throw': Snd.play('swing', { ...at, v: .4 }); break; case 'saved': case 'cheer': Snd.play('drop', { ...at, v: .6 }); break; case 'door': case 'chest': case 'gen': case 'clang': case 'bolt': case 'spit': Snd.play(e.e, { ...at, v: .7, far: e.e === 'bolt' ? 70 : 34 }); break; case 'splat': Snd.play('splat', { ...at, v: .5 }); break; case 'trap': Snd.play('zap', { ...at, v: .8 }); break; case 'nest': Snd.play('splat', { ...at, v: .4, gap: 80 }); break;
+    case 'round': toast('Round ' + e.n, e.dogs ? 'You can hear dogs' : ''); Snd.play('round', { v: .8 }); prog.best = Math.max(prog.best, e.n); saveProg(); break; case 'roundend': Snd.play('roundend', { v: .7 }); break; case 'bossin': toast(e.name, ''); Snd.play('boss', { v: 1 }); break; case 'toast': toast(e.text, e.big || ''); break; case 'say': say.q.push(e); break; case 'tape': if (!prog.tapes.includes(e.n)) { prog.tapes.push(e.n); saveProg(); } toast('Tape found', TAPES[e.n - 1].replace(/^Tape \d+: /, ''), 7000); break; case 'over': Snd.play(e.win ? 'win' : 'lose', { v: .9 }); break; } }
 }
+const pad = (id, a, b, ms) => { const l = mine.find((q) => q.id === id); if (!l) return; const i = l.src === 'main' ? (In.last.kind === 'pad' ? In.last.pad : null) : l.src; if (i !== null && i !== undefined) In.rumble(i, a, b, ms); else if (coarse && ms > 100) navigator.vibrate?.(Math.min(60, ms / 3)); };
+let hurtFlash = 0, toastT, talking = 0; const say = { q: [], until: 0 };
+function toast(a, b, ms = 2600) { const t = $('#toast'); t.innerHTML = `<b>${esc(a)}</b>${b ? `<span>${esc(b)}</span>` : ''}`; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), ms); }
+function feed(s, p) { const d = document.createElement('div'), k = p ? world.last.p.indexOf(p) : -1; d.style.setProperty('--c', COLORS[k] || '#ffc21a'); d.innerHTML = `<b>${esc(s)}</b>`; const f = $('#feed'); f.append(d); while (f.children.length > 5) f.firstChild.remove(); setTimeout(() => d.remove(), 5000); }
+async function subtitles(now) { if (now < say.until) return; const el = $('#say'); if (!say.q.length) { if (el.innerHTML && now > say.until + 300) el.innerHTML = ''; return; } const l = say.q.shift(); say.until = now + 60000; const name = CHARS[l.who]?.name.split(' ')[0] || 'Abel'; el.innerHTML = `<b style="--c:${CHARS[l.who]?.color || '#f2ead8'}">${name}</b> ${esc(l.text)}`; const w = world, d = await Snd.speak(l.who, l.text); if (w === world) say.until = performance.now() + (d || Math.max(2, l.text.length * .055)) * 1000 + 350; }
+function bark(p, k, always) { if (!p || !BARKS[p.c] || performance.now() < talking || say.q.length || performance.now() < say.until) return; if (!always && Math.random() < .3) return; const o = BARKS[p.c][k], t = o[Math.random() * o.length | 0]; talking = performance.now() + 2600; Snd.speak(p.c, t, { v: .8 }); }
+function chatLine(m) { const f = $('#feed'); const d = document.createElement('div'); d.style.setProperty('--c', COLORS[m.i] || '#fff'); d.innerHTML = `<b>${esc(m.n)}</b> ${esc(m.t)}`; f.append(d); while (f.children.length > 6) f.firstChild.remove(); setTimeout(() => d.remove(), 9000); if (state === 'lobby') { chatLog.push(m); chatLog.splice(0, chatLog.length - 6); lobby(); } Snd.play('ui', { v: .6 }); } const chatLog = [];
+function sendChat(t) { t = t.trim(); if (!t) return; if (!net) return; if (isHost()) { const m = { k: 'chat', n: L.seats[0]?.name || 'Host', i: L.seats.findIndex((s) => s.dev === me), t: t.slice(0, 90) }; net.send(m); chatLine(m); } else net.send({ k: 'chat', t }); }
+function ping(m) { const p = world?.last?.p.find((q) => q.id === m.id); if (!p) return; pings.push({ x: m.x, y: m.y, n: p.n, col: COLORS[world.last.p.indexOf(p)], t: performance.now() / 1000 }); Snd.play('pick', { v: .8, r: 1.3 }); }
+In.on.ping = () => { const l = mine[0]; if (!world || !l.body) return; const at = In.last.kind === 'keys' ? view.pick(In.mouse.x, In.mouse.y, 0) : { x: l.body.x + Math.cos(l.body.a) * 8, y: l.body.y + Math.sin(l.body.a) * 8 }, m = { k: 'ping', x: r3(at.x), y: r3(at.y), id: l.id }; if (isHost()) { net?.send(m); ping(m); } else net.send(m); };
+In.on.menu = () => toggleMenu(); In.on.chat = () => { if (state !== 'play' || !net) return; if (L.pub) return feed('Text chat is off in public games. Press Z to point at things.'); const c = $('#chat'); c.hidden = false; $('input', c).value = ''; $('input', c).focus(); In.keys.clear(); };
+$('#chat').addEventListener('submit', (e) => { e.preventDefault(); sendChat($('#chat input').value); $('#chat').hidden = true; $('#chat input').blur(); }); $('#chat input').addEventListener('keydown', (e) => { if (e.key === 'Escape') { $('#chat').hidden = true; e.target.blur(); } });
+
+/* ---------- the loop ---------- */
+let prev = performance.now(), slow = 0, frames = 0, hudAt = 0;
+function hostTick(dt) {
+  if (!sim) return; acc = Math.min(.25, acc + dt); while (acc >= TICK) { acc -= TICK; if (paused && !net) { acc = 0; break; } sim.step(TICK); tickN++; const s = sim.snap(), ev = sim.events; sim.events = []; world.push(s.o, s.z, performance.now()); if (ev.length) { happen(ev); if (net) outEv.push(...ev); } if (sim.wantSave) { sim.wantSave = 0; checkpoint = sim.save(); }
+    if (net && ids.length > 1 && tickN % 2 === 0) { net.send(pack({ ...s.o, ev: outEv }, s.z)); outEv = []; } if (net && ids.length > 1 && (sinceSave += TICK) > 3) { sinceSave = 0; net.send({ k: 'save', d: sim.save() }); } } if (ids.length < 2) outEv = [];
+}
+function frame(now) {
+  requestAnimationFrame(frame); const raw = (now - prev) / 1000, dt = Math.min(.1, raw); prev = now; In.last.taken = mine.slice(1).map((l) => l.src); In.pollPads(ui.classList.contains('on') ? padMenu : null); if (state === 'play' && world) play(dt, now); else if (demo) runDemo(dt, now); if (document.visibilityState === 'visible' && raw < .3) { slow += raw; if (++frames === 90) { const fps = 90 / slow; if (fps < 38 && !view.scaleDown) { view.scaleDown = .75; view.size(); } else if (fps < 28 && view.scaleDown > .6) { view.scaleDown = .55; if (view.comp) { view.comp = null; view.q = 'medium'; } view.size(); } frames = 0; slow = 0; } }
+}
+function play(dt, now) {
+  const msgs = []; for (const l of mine) { const m = control(l, dt, now); if (m) msgs.push(m); } if (isHost()) { for (const m of msgs) sim?.input(m.id, m); hostTick(dt); } else { const sig = msgs.map((m) => [m.f, m.u, m.e, m.r, m.s, m.g, m.b, m.m, m.tp].join()).join('|'); sinceSend += dt; if (msgs.length && (sinceSend > .066 || (sig !== lastSig && sinceSend > .025))) { sinceSend = 0; lastSig = sig; net?.send({ k: 'in', p: msgs }); } if (now - lastSnap > 5000 && now - lastStale > 3000 && !over) { lastStale = now; net?.send({ k: 'stale' }); } }
+  cur = world?.sample(now); if (!cur) return; for (const l of mine) { const p = cur.p.find((q) => q.id === l.id); if (p && l.body && p.st < 2) { p.x = l.body.x; p.y = l.body.y; p.a = l.body.a; } }
+  const pts = mine.map((l) => cur.p.find((p) => p.id === l.id)).filter((p) => p && p.st < 2), look = pts.length ? pts : cur.p.filter((p) => p.st < 2); if (look.length) { let x = look.reduce((a, p) => a + p.x, 0) / look.length, y = look.reduce((a, p) => a + p.y, 0) / look.length; const n = pts.length ? look.length : 1; if (!pts.length) { x = look[0].x; y = look[0].y; } const spread = Math.max(0, ...look.map((p) => (pts.length ? H(p.x - x, (p.y - y) * 1.5) : 0))); if (n === 1 && pts.length && In.last.kind === 'keys') { const a = view.pick(In.mouse.x, In.mouse.y), d = H(a.x - x, a.y - y) || 1, k = Math.min(2.6, d * .16); x += (a.x - x) / d * k; y += (a.y - y) / d * k; } focus = { x, y, d: 24.5 + Math.max(0, spread - 4) * 1.5 }; } view.draw(cur, dt, focus); Snd.listen(focus.x, focus.y);
+  const o = world.last, near = cur.z.filter((z) => z.st && H(z.x - focus.x, z.y - focus.y) < 16).length; Snd.mood(over ? 0 : Math.min(1, near / 12 + (o.bs ? .7 : 0))); if (Math.random() < dt * Math.min(1.6, near * .12)) { const z = cur.z[Math.random() * cur.z.length | 0]; if (z?.st) Snd.play(ZOMBIES[z.k].id === 'hound' ? 'hound' : ZOMBIES[z.k].id === 'runner' ? 'scream' : 'groan', { x: z.x, y: z.y, v: .42, r: ZOMBIES[z.k].heavy ? .7 : 1, gap: 250 }); }
+  const kind = In.last.kind; document.body.classList.toggle('aim', kind === 'keys' && !menuOpen && !over); document.body.classList.toggle('touch', kind === 'touch'); $('#touch').hidden = kind !== 'touch' || menuOpen || !!over; drawHud(view, cur, mine, { cross: kind === 'keys' && !menuOpen && !over ? In.mouse : null, numbers: set.numbers, touch: kind === 'touch' }); const mp = cur.p.find((p) => p.id === mine[0].id); hurtFlash = Math.max(0, hurtFlash - dt * 2); $('#hurt').style.opacity = Math.min(1, hurtFlash * .7 + (mp && mp.st < 2 ? Math.max(0, .75 - mp.hp / mp.mx * 1.5) : 0)); subtitles(now);
+  if (now - hudAt > 70) { hudAt = now; hudText(o, now); } if (o.ov && !over) { over = o.ov; overAt = now + (o.ov.win ? 1700 : 2300); } if (over && overAt && now > overAt) { overAt = 0; results(over); }
+}
+let focus = { x: 0, y: 0, d: 24 }, lastSig = '', lastStale = 0; const memo = {}; const put = (id, html, prop = 'innerHTML') => { if (memo[id + prop] !== html) { memo[id + prop] = html; $('#' + id)[prop] = html; } }; const clock = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+function hudText(o, now) {
+  const g = o.o || {}, bits = []; put('goalText', esc(g.text || (cfg.mode === 'survival' ? `${o.lf} left` : ''))); if (g.count) bits.push(`${g.count[0]} of ${g.count[1]}`); if (g.time !== undefined) bits.push(clock(Math.ceil(g.time))); if (g.prog !== undefined) bits.push(Math.round(g.prog * 100) + '% of the way'); if (g.warn && g.zone) bits.push('Get back in the circle'); if (g.warn && g.barName === 'Bus') bits.push('Stay beside it'); put('goalSub', bits.join(' &nbsp; ')); $('#goal').classList.toggle('warn', !!g.warn); const bar = g.bar; $('#goalBar').style.display = bar !== undefined && bar !== null ? 'block' : 'none'; if (bar != null) $('#goalBar u').style.width = bar * 100 + '%';
+  const m = o.p.find((p) => p.id === mine[0].id) || o.p[0]; put('score', cfg.mode === 'survival' ? (mine.length > 1 ? '' : '$' + (m?.pt ?? 0)) : o.sc.toLocaleString('en')); put('combo', o.cb > 4 ? `${o.cb} in a row${o.cb >= 10 ? ', x' + (1 + Math.min(4, Math.floor(o.cb / 10))) : ''}` : ''); $('#round').hidden = cfg.mode !== 'survival' || !o.rd; put('round', String(o.rd)); $('#boss').hidden = !o.bs; if (o.bs) { $('#boss b').textContent = o.bs[0]; $('#boss u').style.width = o.bs[1] * 100 + '%'; }
+  put('buffs', Object.entries(o.bf).map(([k, v]) => `<span style="--c:${DROPS[k].color}">${DROPS[k].name} ${v}</span>`).join('')); const kind = In.last.kind, KEY = kind === 'keys' ? { e: 'E', b: 'Q', g: 'G' } : { e: 'X', b: 'LB', g: 'RB' };
+  const locals = mine.map((l) => o.p.find((p) => p.id === l.id)).filter(Boolean), many = locals.length > 1; $('#cards').classList.toggle('many', many); const card = (p, own) => { const col = COLORS[o.p.indexOf(p)], w = p.g[p.gi], f = p.hp / p.mx; return `<div class="pc" style="--c:${col}"><b>${esc(p.n)}</b><div class="hp ${f < .35 ? 'lo' : ''}"><u style="width:${p.st ? 0 : f * 100}%"></u></div><div class="sub"><span class="${p.ab <= 0 ? 'rdy' : ''}">${CHARS[p.c].ability} ${p.ab <= 0 ? (kind === 'touch' && !many ? 'ready' : KEY.b) : Math.ceil(p.ab)}</span><span>Grenades ${p.nd}</span>${many ? `<span>${w[2]}/${w[3] < 0 ? '∞' : w[3]}</span>` : ''}${many && cfg.mode === 'survival' ? `<span>$${p.pt}</span>` : ''}</div>${p.pk.length ? `<div class="pks">${p.pk.map((k) => `<span style="--c:${PERKS[k].color}">${PERKS[k].name}</span>`).join('')}</div>` : ''}${many && p.h ? `<div class="sub">${esc(p.h.t)}${p.h.c ? ' $' + p.h.c : ''}</div>` : ''}</div>`; };
+  let html = locals.map((p) => card(p, 1)).join(''); if (!many && locals[0]) { const p = locals[0], w = p.g[p.gi], gun = GUNS[w[0]]; html += `<div class="gun"><b>${gun.name} ${TIER_NAMES[w[1]]}</b><span class="am ${w[2] <= gun.mag * .25 ? 'lo' : ''}">${w[2]}<small> / ${w[3] < 0 ? '∞' : w[3]}</small></span>${p.g.length > 1 ? `<div class="nx">${p.g.filter((q) => q !== w).map((q) => GUNS[q[0]].name).join(', ')}</div>` : ''}</div>`; } put('cards', html);
+  const h = !many && locals[0]?.h, el = $('#hint'); el.hidden = !h && !(locals[0]?.st === 1) && !(locals[0]?.st === 2); if (h) put('hint', `${kind === 'touch' ? '' : `<kbd>${h.h || h.p ? 'Hold ' : ''}${KEY.e}</kbd>`}${esc(h.t)}${h.c ? `<em class="${h.no ? 'no' : ''}">$${h.c}</em>` : ''}${locals[0].hd > 0 ? `<i style="width:${Math.min(100, locals[0].hd * 100)}%"></i>` : ''}`); else if (locals[0]?.st === 1) put('hint', locals[0].rv > 0 ? 'Getting up' : o.p.length > 1 ? `You're down. A team mate can revive you. ${Math.ceil(locals[0].bl)}` : 'You are down'); else if (locals[0]?.st === 2) put('hint', cfg.mode === 'survival' ? 'You are back next round' : `Back at the next checkpoint${locals[0].bl > 0 ? ', or in ' + Math.ceil(locals[0].bl) : ''}`); $('.tb-e')?.classList.toggle('show', !!h);
+  if (net && lostAt && now - lostAt > 1500) put('goalSub', 'Connection lost. Trying to get back'); else if (net && !isHost() && now - lastSnap > 2500) put('goalSub', 'Waiting for the host');
+}
+// when the tab is in the background the browser stops drawing, but the others still need the host
+const ticker = new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),33)'], { type: 'text/javascript' }))); let bgAt = 0; ticker.onmessage = () => { const n = performance.now(); if (document.hidden && state === 'play' && net && isHost()) { const dt = Math.min(.1, (n - bgAt) / 1000); for (const l of mine) { const p = sim?.get(l.id); if (p) p.inp = { ...p.inp, f: 0, u: 0, mv: 0 }; } hostTick(dt); prev = n; } bgAt = n; };
+
+/* ---------- screens ---------- */
+function show(html, cls = 'shade', first) { ui.className = html ? 'on ' + cls : ''; const keep = ui.scrollTop, f = document.activeElement?.dataset?.f; ui.innerHTML = html || ''; ui.scrollTop = keep; const same = f && $(`[data-f="${f}"]`, ui); if (same) same.focus({ preventScroll: true }); else if (first !== false && In.last.kind === 'pad') $('button:not(:disabled),a', ui)?.focus(); }
+const acts = {}; ui.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (!b || b.disabled) return; Snd.start(); Snd.play('ui', { v: .8 }); acts[b.dataset.a]?.(b.dataset.v, b); }); const btn = (a, t, c = '', v = '', x = '') => `<button class="btn ${c}" data-a="${a}" data-v="${v}" data-f="${a + v}" ${x}>${t}</button>`;
+let installEvt = null; addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; if (state === 'title') title(); }); acts.install = async () => { installEvt?.prompt(); installEvt = null; title(); };
+function title(msg) {
+  show(`<div class="home"><h1 class="logo"><span>Ah</span><span>Zombie</span><span>Life</span></h1><div class="stripe"></div><p>Twelve years later, the bus runs again. One to four players.</p>${msg ? `<p role="alert">${esc(msg)}</p>` : ''}
+  <div class="menu">${btn('campaign', `Campaign<small>${Object.keys(prog.done).length ? 'Level ' + nextLevel() + ' of 10' : 'Levels 1 to 10'}</small>`, 'go')}${btn('survival', `Survival<small>${prog.best ? 'Best round ' + prog.best : 'Bus Depot'}</small>`, 'go')}<div class="pair">${btn('join', 'Join a game')}${btn('settings', 'Settings')}</div></div>
+  <div class="links"><button data-a="how">How to play</button><button data-a="tapes">Tapes ${prog.tapes.length} of 10</button>${installEvt ? '<button data-a="install">Install as an app</button>' : ''}<a href="/2014/">Play the 2014 original</a></div></div>`, 'title');
+}
+let noteT; function note(t) { if (state === 'title') title(t); else if (state === 'lobby') { lobbyNote = t; lobby(); clearTimeout(noteT); noteT = setTimeout(() => { lobbyNote = ''; if (state === 'lobby') lobby(); }, 6000); } else toast(t, ''); } let lobbyNote = '';
+const openLobby = (mode) => { L.mode = mode; L.level = Math.min(L.level, nextLevel()); state = 'lobby'; mergeSeats(me, mySeats()); lobby(); }; acts.campaign = () => { L.level = nextLevel(); openLobby('campaign'); }; acts.survival = () => openLobby('survival'); acts.home = () => leave();
+acts.join = async () => { show(`<div class="sheet narrow"><div class="head"><h1>Join a game</h1>${btn('home', 'Back', 'sm')}</div><h2>Room code</h2><form class="row"><input class="code" maxlength="4" autocomplete="off" autocapitalize="characters" aria-label="Room code" placeholder="ABCD">${btn('joincode', 'Join', 'go')}</form><h2>Public games</h2><div id="pub"><p class="note">Looking</p></div></div>`); $('form', ui).addEventListener('submit', (e) => { e.preventDefault(); acts.joincode(); }); if (In.last.kind === 'keys') $('.code').focus(); try { const { rooms } = await (await fetch('/api/rooms')).json(); if ($('#pub')) $('#pub').innerHTML = rooms.length ? rooms.map((r) => `<button class="seat" style="width:100%;margin-bottom:8px;text-align:left;--c:var(--bus)" data-a="joinroom" data-v="${esc(r.code)}"><i></i><span><b>${esc(r.name)}</b><small>${esc(r.mode)}</small></span><em>${r.n} of 4</em></button>`).join('') : '<p class="note">Nobody has a public game open right now. Start one and tick "Let anyone join".</p>'; } catch { if ($('#pub')) $('#pub').innerHTML = '<p class="note">Could not load the list. Check your connection.</p>'; } };
+acts.joincode = () => { const c = $('.code').value.toUpperCase().replace(/[^A-Z]/g, ''); if (c.length === 4) acts.joinroom(c); else $('.code').focus(); }; acts.joinroom = (c) => { state = 'joining'; show(`<div class="sheet narrow"><h1>Joining ${esc(c)}</h1><p class="note">One moment</p><div class="row" style="margin-top:14px">${btn('home', 'Cancel')}</div></div>`); goOnline(c); };
+
+const seatHtml = (s, k) => s ? `<div class="seat" style="--c:${COLORS[k]}"><i></i><span><b>${esc(s.name)}</b><small>${CHARS[s.char].name}, ${CHARS[s.char].role.toLowerCase()}</small></span>${s.dev === (net ? hostId : me) ? (s.id.endsWith('0') ? '<em>Host</em>' : '<em>Same screen</em>') : s.ready ? '<em class="ok">Ready</em>' : '<em>Not ready</em>'}</div>` : '';
+let qrFor = '', qrSvg = '';
+function lobby() {
+  if (state !== 'lobby') return; const host = isHost(), u = unlocked(), dis = host ? '' : 'disabled', me0 = mine[0], used = new Map(L.seats.map((s) => [s.char, s.id])), max = Math.max(nextLevel(), host ? 0 : L.level), waiting = L.seats.filter((s) => s.dev !== (net ? hostId : me) && !s.ready).length; if (code && qrFor !== code) { const q = qrcode(0, 'M'); q.addData(setHash()); q.make(); qrSvg = q.createSvgTag({ cellSize: 3, margin: 6, scalable: true }); qrFor = code; } const lv = LEVELS[L.level - 1];
+  const route = `<div class="route">${LEVELS.map((l) => { const d = prog.done[l.n] || 0, open = l.n <= max; return `<button class="stop ${d ? 'done' : open ? 'next' : ''} ${L.level === l.n ? 'sel' : ''}" data-a="level" data-v="${l.n}" data-f="level${l.n}" ${!open || !host ? 'disabled' : ''} aria-label="Level ${l.n}, ${l.name}${open ? '' : ', locked'}"><b>${l.n}</b><span>${l.name}</span><span class="stars">${d ? '★'.repeat(d) : ''}</span></button>`; }).join('')}</div>`;
+  const chars = (l) => `<div class="chars">${CHAR_IDS.map((c) => `<button class="char ${l.char === c ? 'sel' : ''}" style="--c:${CHARS[c].color}" data-a="char" data-v="${l.slot}:${c}" data-f="char${l.slot}${c}" ${used.has(c) && used.get(c) !== l.id ? 'disabled' : ''}><b>${CHARS[c].name}</b><small>${CHARS[c].ability}</small></button>`).join('')}</div>`;
+  show(`<div class="sheet"><div class="head"><h1>${L.mode === 'campaign' ? CHAPTERS[0].name : 'Survival'}</h1><div class="row">${host ? btn('swapmode', L.mode === 'campaign' ? 'Switch to survival' : 'Switch to campaign', 'sm') : ''}${btn('home', net ? 'Leave' : 'Back', 'sm', '', 'data-back')}</div></div>${lobbyNote ? `<p role="alert" style="margin-top:8px;color:var(--bus)">${esc(lobbyNote)}</p>` : ''}
+  <div class="lobby"><section>${L.mode === 'campaign' ? `<h2>Where to</h2>${route}<p class="note">${lv.name}. Under ${clock(lv.par)} earns the time star. Unlocks ${GUNS[REWARDS[lv.n].gun].name}${REWARDS[lv.n].perk ? ' and ' + PERKS[REWARDS[lv.n].perk].name : ''}.</p>` : `<h2>Bus Depot</h2><p>Rounds never end. Earn money, open doors, find the power, buy perks, upgrade your guns. There is a way out, if you can find the parts.</p>${prog.best ? `<p class="note">Your best is round ${prog.best}.</p>` : ''}`}
+  <h2>Difficulty</h2><div class="seg">${Object.entries(DIFFS).map(([k, d]) => `<button data-a="diff" data-v="${k}" data-f="diff${k}" class="${L.diff === k ? 'sel' : ''}" ${dis}>${d.name}</button>`).join('')}</div>
+  <h2>Computer team mates</h2><div class="seg">${[0, 1, 2, 3].map((n) => `<button data-a="bots" data-v="${n}" data-f="bots${n}" class="${L.bots === n ? 'sel' : ''}" ${host && n <= 4 - L.seats.length ? '' : 'disabled'}>${n || 'None'}</button>`).join('')}</div>
+  <h2>${net ? 'Friends join with' : 'Play online'}</h2>${net ? `<div class="online"><span class="big">${code}</span><div style="width:92px;height:92px;background:#fff;border-radius:6px;overflow:hidden">${qrSvg}</div>${btn('share', 'Send the link', 'sm go')}</div>${host ? `<label class="ck" style="margin-top:8px"><input type="checkbox" data-c="pub" ${L.pub ? 'checked' : ''}> Let anyone join</label>` : ''}<h2>Chat</h2>${L.pub ? '<p class="note">Text chat is off while anyone can join.</p>' : `<div>${chatLog.map((m) => `<div><b style="color:${COLORS[m.i] || '#fff'}">${esc(m.n)}</b> ${esc(m.t)}</div>`).join('')}</div><form id="lchat"><input type="text" maxlength="90" placeholder="Say something" data-f="lchat" aria-label="Chat"></form>`}` : `<p class="note" style="margin:0 0 8px">Up to four people, each on their own phone or computer.</p>${btn('online', 'Get an invite link', 'go')}`}</section>
+  <section><h2>On the bus</h2><div class="seats">${[0, 1, 2, 3].map((k) => seatHtml(L.seats[k], k) || `<div class="seat empty"><i style="background:none"></i><span>${k < L.seats.length + L.bots ? 'Computer' : 'Empty seat'}</span></div>`).join('')}</div>
+  <h2>You</h2><input type="text" maxlength="14" value="${esc(me0.name)}" placeholder="Your name" data-n="0" data-f="name0" aria-label="Your name" style="margin-bottom:8px">${chars(me0)}<p class="note">${CHARS[me0.char].about}</p>
+  ${L.mode === 'campaign' && u.guns.length > 1 ? `<h2>Start with</h2><select data-s="gun" data-f="gun" aria-label="Starting gun">${u.guns.map((g) => `<option value="${g}" ${me0.gear.gun === g ? 'selected' : ''}>${GUNS[g].name}</option>`).join('')}</select>` : ''}${L.mode === 'campaign' && u.slots ? `<h2>${u.slots > 1 ? 'Two perks' : 'One perk'}</h2><div class="seg">${u.perks.map((k) => `<button data-a="perk" data-v="${k}" data-f="perk${k}" class="${me0.gear.perks.includes(k) ? 'sel' : ''}" title="${PERKS[k].about}">${PERKS[k].name}</button>`).join('')}</div>` : ''}
+  ${mine.slice(1).map((l) => `<h2>Player ${l.slot + 1} on this screen</h2>${chars(l)}<div class="row" style="margin-top:8px">${btn('uncouch', 'Remove', 'sm', l.slot)}</div>`).join('')}${L.seats.length < 4 && !coarse ? `<p class="note">Sharing this screen? Connect another controller and press its Start button.</p>` : ''}
+  <div class="row startrow">${host ? btn('go', waiting ? 'Start anyway' : 'Start', 'go') : btn('ready', me0.ready ? 'Not ready' : 'Ready', me0.ready ? '' : 'go')}</div>${host && waiting ? `<p class="note">${waiting} ${waiting === 1 ? 'player is' : 'players are'} not ready yet.</p>` : !host ? '<p class="note">The host starts the game.</p>' : ''}</section></div></div>`, 'shade', false);
+  if (In.last.kind === 'pad' && !ui.contains(document.activeElement)) $('[data-a=go],[data-a=ready]', ui)?.focus({ preventScroll: true });
+  $('#lchat')?.addEventListener('submit', (e) => { e.preventDefault(); const i = $('#lchat input'); const t = i.value; i.value = ''; sendChat(t); });
+}
+ui.addEventListener('change', (e) => { const t = e.target; if (t.dataset.n !== undefined) { mine[0].name = t.value.trim().slice(0, 14); store.set('name', mine[0].name); seatsChanged(); } if (t.dataset.s === 'gun') { mine[0].gear.gun = t.value; saveGear(); } if (t.dataset.c === 'pub') { L.pub = t.checked; shareLobby(); lobby(); } if (t.dataset.set) { set[t.dataset.set] = t.type === 'checkbox' ? t.checked : t.value; saveSet(); looks(); if (t.dataset.set === 'q') $('#qnote').hidden = false; } }); ui.addEventListener('input', (e) => { const v = e.target.dataset.vol; if (v) { Snd.vol[v] = +e.target.value; Snd.setVol(); } });
+const saveGear = () => { mine[0].gear.guns = [mine[0].gear.gun]; store.set('gear', mine[0].gear); seatsChanged(); }; if (mine[0].gear.gun) mine[0].gear.guns = [mine[0].gear.gun];
+acts.level = (v) => { L.level = +v; shareLobby(); lobby(); }; acts.diff = (v) => { L.diff = v; store.set('diff', v); shareLobby(); lobby(); }; acts.bots = (v) => { L.bots = +v; shareLobby(); lobby(); }; acts.swapmode = () => { L.mode = L.mode === 'campaign' ? 'survival' : 'campaign'; shareLobby(); lobby(); }; acts.char = (v) => { const [s, c] = v.split(':'); const l = mine.find((q) => q.slot === +s); l.char = c; if (!l.slot) store.set('char', c); seatsChanged(); }; acts.perk = (k) => { const p = mine[0].gear.perks, n = unlocked().slots; if (p.includes(k)) p.splice(p.indexOf(k), 1); else { p.push(k); while (p.length > n) p.shift(); } saveGear(); }; acts.online = () => goOnline(); acts.ready = () => { const v = !mine[0].ready; for (const l of mine) l.ready = v; seatsChanged(); }; acts.uncouch = (v) => { const k = mine.findIndex((l) => l.slot === +v); if (k > 0) mine.splice(k, 1); seatsChanged(); }; acts.go = () => { L.bots = Math.min(L.bots, 4 - L.seats.length); launch(); };
+acts.share = async () => { const url = setHash(); try { if (coarse && navigator.share) return await navigator.share({ title: 'Ah Zombie Life', text: 'Get on the bus. Join my zombie game:', url }); await navigator.clipboard.writeText(url); note('Link copied. Paste it to your friends.'); } catch { note(url); } };
+
+function toggleMenu(v) { if (state !== 'play' || over) return; menuOpen = v ?? !menuOpen; paused = menuOpen; In.keys.clear(); if (!menuOpen) return show(null); pauseMenu(); }
+function pauseMenu() { show(`<div class="sheet narrow"><h1>${net ? 'Menu' : 'Paused'}</h1><div class="menu" style="max-width:none;margin-top:16px">${btn('resume', 'Keep playing', 'go', '', 'data-back')}${net && code ? btn('share', 'Send the invite link, ' + code) : ''}${btn('how', 'How to play')}${btn('settings', 'Settings')}${isHost() ? btn('tolobby', net ? 'Back to the lobby with everyone' : 'Back to the lobby') : ''}${btn('home', 'Leave the game', 'red')}</div></div>`); } acts.resume = () => toggleMenu(false); acts.tolobby = () => toLobby(); const back = () => (state === 'play' ? pauseMenu() : state === 'lobby' ? lobby() : title()); acts.back = back;
+acts.settings = () => { const s = (k, t) => `<label class="sl">${t}<input type="range" min="0" max="100" value="${Snd.vol[k]}" data-vol="${k}" data-f="${k}"></label>`, c = (k, t) => `<label class="ck"><input type="checkbox" data-set="${k}" data-f="${k}" ${set[k] ? 'checked' : ''}> ${t}</label>`; show(`<div class="sheet narrow"><div class="head"><h1>Settings</h1>${btn('back', 'Back', 'sm', '', 'data-back')}</div><h2>Sound</h2>${s('fx', 'Effects')}${s('music', 'Music')}${s('voice', 'Voices')}<h2>Picture</h2><select data-set="q" data-f="q" aria-label="Graphics quality">${[['auto', 'Quality: choose for me'], ['low', 'Low, for older phones'], ['medium', 'Medium'], ['high', 'High']].map(([k, t]) => `<option value="${k}" ${set.q === k ? 'selected' : ''}>${t}</option>`).join('')}</select><p class="note" id="qnote" hidden>Quality changes the next time you open the game.</p>${c('blood', 'Blood')}${c('shake', 'Screen shake')}${c('numbers', 'Damage numbers')}</div>`); };
+acts.how = () => show(`<div class="sheet"><div class="head"><h1>How to play</h1>${btn('back', 'Back', 'sm', '', 'data-back')}</div><p style="margin-top:10px">Follow the arrows, do what the top left says, and get everyone back to the bus. If a team mate goes down, stand next to them and hold the use button. They have 30 seconds.</p><h2>Controls</h2><div class="keys"><b></b><b>Keyboard</b><b>Controller</b><b>Phone</b>${[['Move', 'W A S D', 'Left stick', 'Left thumb'], ['Aim', 'Mouse', 'Right stick', 'Right thumb'], ['Shoot', 'Left click', 'Right trigger', 'Push the right thumb out'], ['Use, revive, buy', 'E (hold)', 'X (hold)', 'Use button'], ['Reload', 'R', 'X', 'Reload'], ['Swap gun', 'Tab or wheel', 'Y', 'Swap'], ['Grenade', 'G or right click', 'Right bumper', 'Throw'], ['Your power', 'Q', 'Left bumper', 'Power'], ['Hit', 'V', 'B', 'Hit'], ['Dash', 'Space', 'A or left trigger', 'Dash'], ['Point at something', 'Z', '', ''], ['Chat', 'Enter', '', ''], ['Menu', 'Esc', 'Start', 'Top right']].map((r) => r.map((c, k) => (k ? `<span>${c}</span>` : `<span><strong>${c}</strong></span>`)).join('')).join('')}</div>
+<h2>Survival</h2><p>Hits and kills earn money. Hold the use button at a window to board it up. Doors, wall guns and the mystery crate cost money. Find the power switch and the perk machines wake up. The bench in the boiler room makes any gun stronger, three times over.</p><h2>The dead</h2><dl><dt>Walkers and runners</dt><dd>Lots of them. Keep moving.</dd><dt>Bloaters</dt><dd>They burst. Shoot them far away from you and close to their friends.</dd><dt>Spitters</dt><dd>Step out of the green.</dd><dt>Brutes</dt><dd>When one roars it is about to charge. Step sideways and it stuns itself on a wall.</dd><dt>Red circles</dt><dd>Something is landing there.</dd></dl></div>`);
+acts.tapes = () => show(`<div class="sheet narrow"><div class="head"><h1>Tapes</h1>${btn('back', 'Back', 'sm', '', 'data-back')}</div><p class="note">One is hidden in every level, usually far from the way you are supposed to go.</p>${TAPES.map((t, k) => `<div class="tape">${prog.tapes.includes(k + 1) ? esc(t) : `Tape ${k + 1}: not found yet`}</div>`).join('')}</div>`);
+function results(o) {
+  const lv = o.level && LEVELS[o.level - 1]; let gain = ''; if (o.win && lv) { const first = !prog.done[o.level]; prog.done[o.level] = Math.max(prog.done[o.level] || 0, o.stars); saveProg(); if (first) { const r = REWARDS[o.level]; gain = `<p style="margin-top:12px">Unlocked: <b style="color:var(--bus)">${GUNS[r.gun].name}${r.perk ? ` and ${PERKS[r.perk].name}` : ''}</b>. Choose ${r.perk ? 'them' : 'it'} in the lobby.</p>`; } } const why = { down: 'Nobody was left standing.', abel: 'Abel did not make it.', bus: 'They tore the bus apart.' }[o.why] || ''; const host = isHost();
+  show(`<div class="sheet narrow" style="max-width:680px"><div class="stamp ${o.win ? '' : 'bad'}">${o.win ? (lv ? (o.level === 10 ? 'North.' : 'Moving on') : 'You got out') : lv ? 'Overrun' : 'Round ' + o.round}</div>${lv && o.win ? `<div class="bigstars" aria-label="${o.stars} stars of 3">${'★'.repeat(o.stars)}<s>${'★'.repeat(3 - o.stars)}</s></div><p class="note">Finished. ${o.deaths ? 'Somebody died.' : 'Nobody died.'} ${clock(o.t)}, against ${clock(o.par)} for the time star.</p>` : `<p style="margin-top:6px">${why} ${lv ? '' : `Your best is round ${prog.best}.`}</p>`}${gain}${o.level === 10 && o.win ? '<p style="margin-top:12px">Big Green is finished, Abel has the frequency, and the road north is open. Chapter two is where the bus goes next.</p>' : ''}
+  <div class="wrap"><table style="margin-top:14px"><tr><th></th><th>Kills</th><th>Revives</th><th>Downs</th><th>Score</th></tr>${o.players.map((p) => `<tr><td>${esc(p.n)}</td><td>${p.kl}</td><td>${p.rvs}</td><td>${p.dn}</td><td>${p.sc.toLocaleString('en')}</td></tr>`).join('')}</table></div>
+  <div class="menu" style="max-width:none;margin-top:18px">${host ? (o.win && lv && o.level < 10 ? btn('next', 'Next: ' + LEVELS[o.level].name, 'go') : '') + (!o.win && lv && checkpoint ? btn('check', 'Back to the last checkpoint', 'go') : '') + btn('again', lv ? 'Play this level again' : 'Play again', !lv ? 'go' : '') + btn('tolobby', 'Lobby') : '<p>Waiting for the host to choose.</p>'}${btn('home', 'Leave', 'red')}</div></div>`);
+}
+acts.next = () => { L.level = Math.min(10, L.level + 1); launch(); }; acts.again = () => launch(); acts.check = () => fromCheckpoint();
+
+/* ---------- controllers in menus ---------- */
+function padMenu(i, b) {
+  In.last.kind = 'pad'; Snd.start(); if (state === 'lobby' && b === 9 && i !== In.last.pad && !mine.some((l) => l.src === i) && L.seats.length < 4 && (In.last.pad !== undefined || usedKeys)) { const slot = [1, 2, 3].find((n) => !mine.some((l) => l.slot === n)); mine.push({ slot, id: me + slot, src: i, name: '', char: CHAR_IDS.find((c) => !L.seats.some((s) => s.char === c)), gear: { gun: 'pistol', perks: [] }, ready: false }); seatsChanged(); return; } if (mine.slice(1).some((l) => l.src === i)) { const l = mine.find((q) => q.src === i); if (state === 'lobby' && (b === 14 || b === 15)) { const f = CHAR_IDS.filter((c) => c === l.char || !L.seats.some((s) => s.char === c)); l.char = f[(f.indexOf(l.char) + (b === 15 ? 1 : f.length - 1)) % f.length]; seatsChanged(); } return; } In.last.pad ??= i;
+  const all = $$('button:not(:disabled),a,input,select', ui).filter((e) => e.offsetParent); let c = document.activeElement; if (b === 1) { $('[data-back]', ui)?.click(); return; } if (!all.includes(c)) { if (b >= 12 || b === 0) all[0]?.focus(); return; } c.classList.add('pf'); if (b === 0) { if (c.tagName === 'SELECT') { c.selectedIndex = (c.selectedIndex + 1) % c.options.length; c.dispatchEvent(new Event('change', { bubbles: true })); } else c.click(); return; } if (b === 9 && state === 'play') return toggleMenu(false); if (b < 12 || b > 15) return; if (c.type === 'range' && b > 13) { c.value = +c.value + (b === 15 ? 10 : -10); c.dispatchEvent(new Event('input', { bubbles: true })); return; }
+  const r = c.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, [dx, dy] = { 12: [0, -1], 13: [0, 1], 14: [-1, 0], 15: [1, 0] }[b]; let best = null, bd = 1e9; for (const e of all) { if (e === c) continue; const q = e.getBoundingClientRect(), ex = q.left + q.width / 2 - x, ey = q.top + q.height / 2 - y, f = ex * dx + ey * dy, s = Math.abs(ex * dy) + Math.abs(ey * dx); if (f < 6) continue; const d = f + s * 2.2; if (d < bd) { bd = d; best = e; } } if (best) { best.classList.add('pf'); best.focus(); best.scrollIntoView({ block: 'nearest' }); }
+}
+let usedKeys = !coarse; ui.addEventListener('pointerdown', () => { usedKeys = true; Snd.start(); });
+addEventListener('keydown', (e) => { Snd.start(); if (e.key === 'Escape' && ui.classList.contains('on')) { const b = $('[data-back]', ui); if (b && !In.playing.on) b.click(); } }); addEventListener('pointerdown', () => Snd.start(), { passive: true }); addEventListener('resize', () => { view.size(); sizeHud(); });
+
+/* ---------- staying up to date, quietly ---------- */
+if ('serviceWorker' in navigator && location.hostname !== 'localhost') navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).catch(() => {}); async function fresh() { if (!navigator.onLine || document.hidden) return; try { const { v } = await (await fetch('/version.json', { cache: 'no-store' })).json(); if (v && v !== VERSION && state === 'title' && sessionStorage.getItem('azl:to') !== v) { sessionStorage.setItem('azl:to', v); const d = document.createElement('div'); d.id = 'updating'; d.textContent = 'Getting the new version'; document.body.append(d); setTimeout(() => location.reload(), 600); } } catch { /* offline */ } } fresh(); document.addEventListener('visibilitychange', fresh); setInterval(fresh, 600000);
+
+In.buildTouch(); attract(); const want = new URLSearchParams(location.search).get('join') || (() => { try { return sessionStorage.getItem('azl:code'); } catch { return null; } })(); if (want && /^[A-Za-z]{4}$/.test(want)) acts.joinroom(want.toUpperCase()); else title(); requestAnimationFrame(frame);
+if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') window.azl = { get sim() { return sim; }, get world() { return world; }, get state() { return state; }, get cur() { return cur; }, view, L, mine, launch, acts, get net() { return net; }, get host() { return isHost(); }, prog, Sim };

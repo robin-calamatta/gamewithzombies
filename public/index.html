@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Ah Zombie Life</title>
+<meta name="description" content="Twelve years later, the bus runs again. A co-op zombie shooter for one to four players, in the browser.">
+<meta name="theme-color" content="#14181b">
+<meta property="og:title" content="Ah Zombie Life"><meta property="og:description" content="Twelve years later, the bus runs again. Co-op zombie shooter for 1 to 4 players."><meta property="og:image" content="/img/cover.jpg">
+<link rel="manifest" href="/app.webmanifest"><link rel="icon" href="/icons/icon-192.png"><link rel="apple-touch-icon" href="/icons/icon-192.png">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<canvas id="view"></canvas><canvas id="hud"></canvas><div id="hurt"></div>
+<div id="play" hidden>
+  <div id="goal"><b id="goalText"></b><span id="goalSub"></span><i id="goalBar"><u></u></i></div>
+  <div id="round" hidden></div><div id="topright"><span id="score"></span><span id="combo"></span></div>
+  <div id="boss" hidden><b></b><i><u></u></i></div>
+  <div id="toast"></div><div id="say"></div><div id="hint" hidden></div><div id="buffs"></div><div id="cards"></div><div id="feed"></div>
+  <form id="chat" hidden><input maxlength="90" autocomplete="off" placeholder="Say something" aria-label="Chat"></form>
+</div>
+<div id="touch" hidden></div>
+<main id="ui"></main>
+<script type="module" src="/js/game.js"></script>
+</body>
+</html>

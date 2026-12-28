@@ -1,0 +1,6 @@
+node_modules/
+.wrangler/
+public/js/
+public/sw.js
+public/version.json
+src/version.js

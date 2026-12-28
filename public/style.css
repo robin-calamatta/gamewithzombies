@@ -1,0 +1,77 @@
+@font-face{font-family:"Barlow Condensed";font-weight:500;src:url(/fonts/barlow-condensed-latin-500-normal.woff2) format("woff2");font-display:swap}
+@font-face{font-family:"Barlow Condensed";font-weight:700;src:url(/fonts/barlow-condensed-latin-700-normal.woff2) format("woff2");font-display:swap}
+@font-face{font-family:"Saira Stencil One";src:url(/fonts/saira-stencil-one-latin-400-normal.woff2) format("woff2");font-display:swap}
+/* the look is the bus: school-bus yellow, black stripes, stencilled letters */
+:root{--bus:#ffc21a;--ink:#14181b;--panel:rgba(20,24,27,.93);--line:#3a4146;--bone:#f2ead8;--dim:#b3ac9b;--red:#ff4b3a;--green:#7ee06a;--blue:#57d6ff;color-scheme:dark}
+*{box-sizing:border-box;margin:0}[hidden]{display:none!important}
+html,body{height:100%;overflow:hidden;background:var(--ink);color:var(--bone);font:500 19px/1.35 "Barlow Condensed",system-ui,sans-serif;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}#view{touch-action:none}#hud{pointer-events:none}
+body.aim #view{cursor:none}
+#hurt{position:fixed;inset:0;pointer-events:none;opacity:0;box-shadow:inset 0 0 130px 30px #b3140c}
+button,select,input{font:inherit;color:inherit}button{cursor:pointer;border:0;background:none}
+:focus{outline:0}:focus-visible,.pf:focus{outline:3px solid #fff;outline-offset:2px}
+
+/* ---------- screens ---------- */
+#ui{position:fixed;inset:0;overflow:auto;display:none;padding:max(20px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left))}
+#ui.on{display:block}#ui.shade{background:rgba(12,15,17,.8)}#ui.title{background:linear-gradient(90deg,rgba(12,15,17,.9),rgba(12,15,17,.45) 48%,rgba(12,15,17,0) 75%)}
+.home{min-height:100%;display:flex;flex-direction:column;justify-content:center;max-width:520px;padding:0 0 0 clamp(0px,4vw,60px)}
+.logo{font:400 clamp(66px,13vw,136px)/.8 "Saira Stencil One",sans-serif;color:var(--bus);text-transform:uppercase}
+.logo span{display:block}.logo span:first-child{font-size:.5em}
+.stripe{height:15px;margin:18px 0 12px;background:linear-gradient(var(--ink) 0 0) 0 5px/100% 5px no-repeat var(--bus);max-width:420px}
+.home>p{font-size:23px;max-width:24em;margin-bottom:22px}
+.btn{display:flex;align-items:center;justify-content:center;gap:10px;min-height:50px;padding:8px 22px;border-radius:6px;background:#2a3136;color:var(--bone);font-weight:700;font-size:22px;text-align:center;text-decoration:none}
+.btn:hover{background:#38424a}.btn.go{background:var(--bus);color:#1b1608}.btn.go:hover{background:#ffd457}.btn.red{background:#5a211b}.btn:disabled{opacity:.45;cursor:default}
+.btn.sm{min-height:44px;font-size:18px;padding:6px 14px}
+.menu{display:grid;gap:10px;max-width:420px}.menu .go{min-height:64px;font-size:28px;justify-content:space-between}.menu .go small{font-size:17px;font-weight:500}.pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.links{display:flex;flex-wrap:wrap;gap:4px 20px;margin-top:16px}.links a,.links button{color:var(--dim);text-decoration:underline;text-underline-offset:3px;padding:8px 0;min-height:44px;display:inline-flex;align-items:center}.links a:hover,.links button:hover{color:var(--bone)}
+.sheet{max-width:1080px;margin:0 auto;background:var(--panel);border-radius:10px;border-top:12px solid var(--bus);padding:20px 24px 24px}.sheet.narrow{max-width:560px}
+.sheet h1,.sheet h2{font:400 38px/1 "Saira Stencil One",sans-serif;color:var(--bus)}.sheet h2{font:700 21px/1.2 "Barlow Condensed";color:var(--bone);margin:20px 0 8px}
+.head{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap}
+.lobby{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:8px 34px}
+/* the chapter is a bus route */
+.route{display:grid;grid-template-columns:repeat(5,1fr);row-gap:12px;margin-top:6px}
+.stop{position:relative;display:grid;justify-items:center;align-content:start;gap:3px;padding:4px 2px;min-height:78px;font-size:15px;line-height:1.05;color:var(--dim);text-align:center;border-radius:6px}
+.stop:before{content:"";position:absolute;top:21px;left:-50%;width:100%;height:5px;background:#4a5258}.stop:nth-child(5n+1):before{display:none}.stop.done:before,.stop.next:before{background:var(--bus)}
+.stop b{position:relative;z-index:1;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:#262c30;border:4px solid #4a5258;font-size:18px;color:var(--bone)}.stop.done b{border-color:var(--bus)}.stop.next b{border-color:var(--bus)}.stop.sel b{background:var(--bus);border-color:#fff;color:#1b1608}.stop.sel{color:var(--bone)}.stop:disabled{cursor:default}.stop:disabled b{color:#6d747a}
+.stars{color:var(--bus);font-size:14px;letter-spacing:1px;height:15px}
+.seg{display:flex;gap:6px;flex-wrap:wrap}.seg button{min-height:44px;padding:6px 14px;border-radius:6px;background:#262c30;font-weight:700}.seg button.sel{background:var(--bone);color:#1b1608}.seg button:disabled{opacity:.4;cursor:default}
+.seats{display:grid;gap:8px}.seat{display:grid;grid-template-columns:12px 1fr auto;align-items:center;gap:12px;min-height:62px;padding:8px 12px 8px 0;background:#22282c;border-radius:6px;overflow:hidden}.seat i{align-self:stretch;margin:-8px 0;background:var(--c,#3a4146)}.seat b{font-size:21px;display:block;line-height:1.1;overflow-wrap:anywhere}.seat small{color:var(--dim);font-size:16px}.seat em{font-style:normal;font-weight:700;color:var(--dim)}.seat em.ok{color:var(--green)}.seat.empty{color:var(--dim);background:none;border:2px dashed #3a4146}
+.chars{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.char{min-height:72px;padding:9px 8px;border-radius:6px;background:#22282c;border-bottom:6px solid var(--c);text-align:left;line-height:1.1}.char b{display:block;font-size:20px}.char small{color:var(--dim);font-size:15px}.char.sel{background:var(--bone);color:#1b1608}.char.sel small{color:#4b4434}.char:disabled{opacity:.35}
+.note{color:var(--dim);font-size:17px;margin-top:7px}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.row .btn{flex:1}.head .row .btn{flex:none}.startrow{position:sticky;bottom:0;padding:10px 0;background:var(--ink);margin-top:12px}
+input[type=text],select{min-height:48px;padding:6px 12px;border-radius:6px;border:2px solid #4a5258;background:#1b2023;width:100%;user-select:text;-webkit-user-select:text}input.code{font:400 40px "Saira Stencil One";text-align:center;letter-spacing:.2em;text-transform:uppercase;height:72px}
+.big{font:400 44px/1 "Saira Stencil One";color:var(--bus);letter-spacing:.12em}.online{display:flex;align-items:center;gap:8px 18px;flex-wrap:wrap}
+label.sl{display:grid;grid-template-columns:120px 1fr;align-items:center;gap:14px;min-height:46px}input[type=range]{accent-color:var(--bus);width:100%;height:30px}label.ck{display:flex;gap:12px;align-items:center;min-height:44px}input[type=checkbox]{width:24px;height:24px;accent-color:var(--bus)}
+table{width:100%;border-collapse:collapse;font-size:19px}th{text-align:right;color:var(--dim);font-weight:500}td{text-align:right;padding:7px 0;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}th:first-child,td:first-child{text-align:left}td:first-child{font-weight:700}.wrap{overflow-x:auto}
+.stamp{font:400 clamp(38px,7vw,62px)/1 "Saira Stencil One";color:var(--bus)}.stamp.bad{color:var(--red)}.bigstars{font-size:54px;line-height:1;color:var(--bus);letter-spacing:6px}.bigstars s{color:#444c52;text-decoration:none}
+.keys{display:grid;grid-template-columns:auto 1fr 1fr 1fr;gap:0 18px;font-size:18px}.keys>*{padding:6px 0;border-top:1px solid var(--line)}.keys b{color:var(--bus)}.tape{border-left:0;background:#22282c;border-radius:6px;padding:11px 14px;margin-top:8px}
+dl{display:grid;grid-template-columns:auto 1fr;gap:4px 16px}dt{font-weight:700;color:var(--bus)}
+
+/* ---------- playing ---------- */
+#play{position:fixed;inset:0;pointer-events:none;text-shadow:0 2px 3px rgba(0,0,0,.85)}
+#goal{position:absolute;left:max(18px,env(safe-area-inset-left));top:max(14px,env(safe-area-inset-top));max-width:min(420px,52vw);border-left:8px solid var(--bus);padding-left:12px}#goal b{display:block;font-size:25px;line-height:1.1}#goal span{font-size:20px;color:var(--bus);font-weight:700;font-variant-numeric:tabular-nums}#goal.warn span{color:var(--red)}
+#goalBar,#boss i{display:none;height:9px;background:rgba(10,12,14,.75);border-radius:3px;margin-top:5px;width:210px;overflow:hidden}#goalBar u,#boss u{display:block;height:100%;background:var(--bus);width:0}
+#topright{position:absolute;right:max(16px,env(safe-area-inset-right));top:max(12px,env(safe-area-inset-top));text-align:right;line-height:1}#score{font-size:32px;font-weight:700;color:var(--bus);font-variant-numeric:tabular-nums}#combo{display:block;font-size:19px;font-weight:700;margin-top:3px}
+#round{position:absolute;left:max(18px,env(safe-area-inset-left));bottom:max(116px,calc(env(safe-area-inset-bottom) + 116px));font:400 84px/.8 "Saira Stencil One";color:var(--red)}
+#boss{position:absolute;top:16px;left:50%;transform:translateX(-50%);width:min(440px,44vw);text-align:center}#boss b{font-size:23px}#boss i{display:block;width:100%;height:14px}#boss u{background:var(--red)}
+#toast{position:absolute;top:21%;left:0;right:0;text-align:center;opacity:0;transition:opacity .25s;padding:0 20px}#toast.on{opacity:1}#toast b{display:block;font:400 clamp(34px,6vw,58px)/1 "Saira Stencil One";color:var(--bus)}#toast span{font-size:24px}
+#say{position:absolute;left:50%;bottom:142px;transform:translateX(-50%);width:min(640px,86vw);text-align:center;font-size:23px;line-height:1.22}#say b{color:var(--c)}
+#hint{position:absolute;left:50%;bottom:92px;transform:translateX(-50%);background:rgba(14,17,19,.88);padding:7px 14px;border-radius:6px;font-size:21px;font-weight:700;white-space:nowrap;overflow:hidden}#hint kbd{font:inherit;background:var(--bus);color:#1b1608;border-radius:4px;padding:0 8px;margin-right:8px;text-shadow:none}#hint em{font-style:normal;color:var(--bus);margin-left:8px}#hint em.no{color:var(--red)}#hint i{position:absolute;left:0;bottom:0;height:5px;background:var(--bus)}
+#buffs{position:absolute;top:92px;left:50%;transform:translateX(-50%);display:flex;gap:8px}#buffs span{background:rgba(14,17,19,.85);border-bottom:4px solid var(--c);padding:3px 10px;border-radius:5px;font-weight:700}
+#cards{position:absolute;left:0;right:0;bottom:max(12px,env(safe-area-inset-bottom));padding:0 max(16px,env(safe-area-inset-right)) 0 max(16px,env(safe-area-inset-left));display:flex;justify-content:space-between;align-items:flex-end;gap:12px}
+.pc{min-width:200px;border-left:7px solid var(--c);padding-left:11px;line-height:1.1}.pc .hp{height:15px;width:210px;background:rgba(10,12,14,.75);border-radius:3px;overflow:hidden;margin-top:4px}.pc .hp u{display:block;height:100%;background:var(--c)}.pc .hp.lo u{background:var(--red)}.pc b{font-size:20px}.pc .sub{display:flex;gap:12px;margin-top:5px;font-size:18px;font-weight:700}.pc .rdy{color:var(--green)}.pks{display:flex;gap:4px;margin-top:5px}.pks span{background:var(--c);color:#14181b;text-shadow:none;font-size:14px;font-weight:700;padding:0 6px;border-radius:3px}
+.gun{text-align:right;line-height:1}.gun .am{font-size:50px;font-weight:700;font-variant-numeric:tabular-nums}.gun .am small{font-size:26px;color:var(--dim)}.gun .lo{color:var(--red)}.gun b{font-size:21px;display:block;margin-bottom:3px}.gun .nx{color:var(--dim);font-size:17px}
+#cards.many .pc{min-width:0;flex:1}#cards.many .pc .hp{width:100%;max-width:210px}
+#feed{position:absolute;left:18px;top:128px;display:grid;gap:3px;font-size:18px;max-width:46vw}#feed b{color:var(--c)}
+#chat{position:absolute;left:50%;bottom:200px;transform:translateX(-50%);width:min(460px,80vw);pointer-events:auto}#chat input{width:100%;min-height:48px;padding:6px 14px;border:3px solid var(--bus);border-radius:6px;background:var(--ink);user-select:text;-webkit-user-select:text}
+#updating{position:fixed;inset:auto 0 0;padding:12px;text-align:center;background:var(--bus);color:#1b1608;font-weight:700}
+/* thumbs */
+#touch{position:fixed;inset:0;touch-action:none}.stick{position:absolute;left:0;top:0;width:0;height:0;opacity:0}.stick.on{opacity:1}.stick:before{content:"";position:absolute;width:112px;height:112px;left:-56px;top:-56px;border-radius:50%;border:3px solid rgba(255,255,255,.35)}.stick b{position:absolute;width:52px;height:52px;left:-26px;top:-26px;border-radius:50%;background:rgba(255,194,26,.75)}
+.tb{position:absolute;width:62px;height:62px;border-radius:50%;background:rgba(20,24,27,.7);border:2px solid rgba(242,234,216,.45);font-weight:700;font-size:15px;touch-action:none}.tb.on{background:var(--bus);color:#1b1608}
+.tb-e{right:calc(50% - 31px);bottom:20px;background:var(--bus);color:#1b1608;display:none}.tb-e.show{display:block;width:78px;height:62px;border-radius:10px;right:calc(50% - 39px);font-size:19px}.tb-dash{right:14px;bottom:86px}.tb-g{right:14px;bottom:156px}.tb-b{right:14px;bottom:226px}.tb-r{right:84px;bottom:14px}.tb-s{right:154px;bottom:14px}.tb-m{right:14px;bottom:16px}.tb-menu{right:14px;top:14px;width:44px;height:44px}
+body.touch #topright{right:70px}body.touch #hint{bottom:96px}body.touch #say{bottom:150px;font-size:19px}body.touch #cards{justify-content:flex-start;gap:26px;padding-right:230px}body.touch .gun{text-align:left}body.touch .gun .am{font-size:34px}body.touch .gun .nx{display:none}
+@media (max-width:860px){.lobby{grid-template-columns:1fr}.sheet{padding:16px 14px 18px}.chars{grid-template-columns:1fr 1fr}.keys{font-size:16px;gap:0 10px}}
+@media (max-width:640px),(max-height:480px){#ui{padding:10px}#goal b{font-size:19px}#goal span{font-size:17px}#score{font-size:25px}#round{font-size:54px;bottom:96px}.pc{min-width:120px}.pc .hp{width:130px;height:11px}.pc b{font-size:17px}.pc .sub{font-size:15px;gap:8px}#say{font-size:18px;bottom:128px}#toast span{font-size:19px}#hint{font-size:17px}.home{justify-content:flex-end;padding-bottom:8px}#feed{font-size:15px}.pks span{font-size:12px;padding:0 4px}}
+@media (max-width:560px) and (orientation:portrait){body.touch #cards{padding-right:0}body.touch .gun{position:absolute;left:16px;bottom:78px}#ui.title{background:linear-gradient(0deg,rgba(12,15,17,.96) 25%,rgba(12,15,17,.1) 85%)}#goal{max-width:58vw}body.touch #hint{bottom:210px}body.touch .tb-e.show{bottom:130px}body.touch #say{bottom:270px}#boss{top:96px;width:80vw}.tb-r{right:84px}.stop{font-size:13px}}
+@media (max-height:640px){.logo{font-size:84px}}
+@media (max-height:480px){.home{justify-content:center}.logo{font-size:64px}.home>p{display:none}.menu .go{min-height:50px;font-size:22px}.stripe{margin:10px 0}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
