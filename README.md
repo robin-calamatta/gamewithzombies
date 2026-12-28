@@ -8,9 +8,10 @@ A co-op zombie shooter for one to four players, in the browser. It began in 2014
 Twelve years later the bus runs again. The original is still here, untouched: [/2014](https://ahzombielife.pages.dev/2014/).
 
 - **Campaign**: chapter one, ten levels in ten different places. Most are long routes that run left to right, with stops, gates and a side job worth going back for
-- **Survival**: the Bus Depot. Endless rounds, doors, wall guns, a mystery crate, perks, an upgrade bench, a trap, and a way out
+- **Survival**: the Bus Depot. Endless rounds, doors, wall guns, a mystery box, perks, an upgrade bench, a trap, and a way out
 - **June**, on the radio from a fire lookout tower, tells you what is going on
 - 20 characters to unlock, each with two special moves, ten levels, and a choice of which move to sharpen
+- Everybody starts with a pistol and $500. Kills earn money for guns and ammo off the gun boards, a mystery box and an ammo locker, on every campaign level too. Your guns and money carry on to the next level
 - 11 guns with three upgrades each, 6 perks, 7 kinds of zombie and a boss
 - Online with a link or a code, up to four controllers on one screen, or both at once. Computer team mates fill in
 - Keyboard and mouse, controller, or phone. On a phone the game can aim and shoot for you. Installs as an app, and plays offline alone or on one screen
@@ -67,4 +68,4 @@ One player's browser runs the game (`src/sim.js`) and sends the others 15 snapsh
 | `src/net.js`, `src/world.js` | The connection, and making movement smooth |
 | `tools/make_sounds.py` | Makes all sounds, music and voices |
 
-`npm test` has computer players finish every level, and tries every door, gun and machine in the depot.
+`npm test` has computer players finish every level, and tries every door, gun and machine in the depot, buys every gun on every level, and checks the arrows from thousands of spots.

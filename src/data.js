@@ -60,6 +60,12 @@ export const GUNS = {
   thumper: { name: 'Grenade Launcher', dmg: 230, rate: .8, mag: 6, pool: 36, reload: 3, range: 20, spread: .02, lob: 'grenade', push: 0, snd: 'thump', len: .6, box: 1 },
   arc: { name: 'Arc Caster', dmg: 150, rate: .55, mag: 14, pool: 84, reload: 2.4, range: 15, spread: .05, chain: 6, push: 0, snd: 'arc', len: .75, box: 1, wonder: 1 },
 };
+// what each campaign level has on its walls, and from which level the mystery box can hold a gun
+export const WALLS = { 1: ['compact', 'pump'], 2: ['compact', 'double', 'pump'], 3: ['compact', 'revolver', 'pump'], 4: ['drum', 'pump', 'compact'], 5: ['drum', 'double', 'carbine'], 6: ['carbine', 'pump', 'drum'], 7: ['carbine', 'drum', 'pump'], 8: ['carbine', 'hunting', 'drum'], 9: ['lmg', 'carbine', 'pump'], 10: ['lmg', 'carbine', 'drum'] };
+export const BOX_FROM = { compact: 1, pump: 1, double: 1, revolver: 1, drum: 2, carbine: 3, hunting: 4, arc: 4, thumper: 5, lmg: 6 };
+export const BOX_COST = 950, START_MONEY = 500;
+export const lateMoney = (level) => (level > 1 ? Math.min(4000, START_MONEY + 450 * (level - 1)) : START_MONEY); // for somebody who joins without having played the level before
+export const ammoCost = (g, tier) => Math.round((g.cost || 2400) * (tier ? 1 : .5) / 50) * 50;
 export const GUN_IDS = Object.keys(GUNS);
 export const TIER_NAMES = ['', 'Mk II', 'Mk III', 'Mk IV'];
 export const tierDamage = (t) => 1 + t * 1.1;
