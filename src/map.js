@@ -3,7 +3,7 @@
 import { CELL } from './data.js';
 
 export const OPEN = 0, WALL = 1, LOW = 2, WINDOW = 3, DOOR = 4; // LOW stops feet but not bullets
-export const FLOOR = { grass: 0, road: 1, pave: 2, wood: 3, tile: 4, dirt: 5, concrete: 6 };
+export const FLOOR = { grass: 0, road: 1, pave: 2, wood: 3, tile: 4, dirt: 5, concrete: 6, water: 7, gravel: 8 };
 
 export function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 

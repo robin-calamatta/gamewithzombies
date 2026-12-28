@@ -13,8 +13,9 @@ export class World {
     const z = []; for (let i = 0; i < b.z.length; i += 6) { const id = b.z[i], j = a.ix.get(id), x = b.z[i + 2] / 100, y = b.z[i + 3] / 100, r = b.z[i + 4] / 1000; const q = { i: id, k: b.z[i + 1] & 63, st: b.z[i + 1] >> 6, x, y, a: r, hp: b.z[i + 5] / 1000 }; if (j !== undefined) { const ax = a.z[j + 2] / 100, ay = a.z[j + 3] / 100; if (Math.abs(ax - x) + Math.abs(ay - y) < 4) { q.x = mix(ax, x, f); q.y = mix(ay, y, f); q.a = ang(a.z[j + 4] / 1000, r, f); } } z.push(q); }
     const o = this.last, p = o.p.map((u) => { const c = b.o.p.find((v) => v.id === u.id), e = a.o.p.find((v) => v.id === u.id); if (!c || !e || c.tp !== e.tp) return { ...u }; return { ...u, x: mix(e.x, c.x, f), y: mix(e.y, c.y, f), a: ang(e.a, c.a, f) }; });
     const np = o.np.map((u) => { const c = b.o.np.find((v) => v[0] === u[0]), e = a.o.np.find((v) => v[0] === u[0]), [i, k2, x, y, r, mv, hp, follow, safe] = u; return { i, k: k2, x: c && e ? mix(e[2], c[2], f) : x, y: c && e ? mix(e[3], c[3], f) : y, a: c && e ? ang(e[4], c[4], f) : r, mv, hp, follow, safe }; });
+    const pe = (o.pe || []).map((u) => { const c = b.o.pe?.find((v) => v[0] === u[0]), e = a.o.pe?.find((v) => v[0] === u[0]), [i, k2, x, y, r, mv] = u; return { i, k: k2, x: c && e ? mix(e[2], c[2], f) : x, y: c && e ? mix(e[3], c[3], f) : y, a: r, mv }; });
     const sh = o.sh.map(([i, k2, x, y, r, d, q, T]) => { const tt = Math.max(0, q + Math.min(.25, t - o.t)), g = Math.max(0, Math.min(1, tt / (k2 === 'frag' ? .55 : T))); return { i, k: k2, x: x + Math.cos(r) * d * g, y: y + Math.sin(r) * d * g, a: r, f: g, t: tt }; });
     const bu = o.bu && a.o.bu && b.o.bu ? { x: mix(a.o.bu[0], b.o.bu[0], f), y: o.bu[1], a: o.bu[2], hp: o.bu[3], go: o.bu[4] } : o.bu ? { x: o.bu[0], y: o.bu[1], a: o.bu[2], hp: o.bu[3], go: o.bu[4] } : null;
-    return { o, t, z, p, np, sh, bu };
+    return { o, t, z, p, np, pe, sh, bu };
   }
 }

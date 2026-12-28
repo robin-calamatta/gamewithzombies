@@ -9,7 +9,7 @@
     "build": "node scripts/build.mjs",
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "test": "node test/levels.mjs && node test/survival.mjs && node test/coop.mjs"
+    "test": "node test/levels.mjs && node test/survival.mjs && node test/coop.mjs && node test/moves.mjs"
   },
   "devDependencies": {
     "@fontsource/barlow-condensed": "^6.0.1",

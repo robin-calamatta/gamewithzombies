@@ -7,22 +7,25 @@
 A co-op zombie shooter for one to four players, in the browser. It began in 2014 as a school project about collecting survivors.
 Twelve years later the bus runs again. The original is still here, untouched: [/2014](https://ahzombielife.pages.dev/2014/).
 
-- **Campaign**: chapter one, ten levels, ending with Big Green. Rescue, carry, hold out, escort, drive the bus, fight the boss
+- **Campaign**: chapter one, ten levels in ten different places. Most are long routes that run left to right, with stops, gates and a side job worth going back for
 - **Survival**: the Bus Depot. Endless rounds, doors, wall guns, a mystery crate, perks, an upgrade bench, a trap, and a way out
-- Four characters, 11 guns with three upgrades each, 6 perks, 7 kinds of zombie and a boss
+- **June**, on the radio from a fire lookout tower, tells you what is going on
+- 20 characters to unlock, each with two special moves, ten levels, and a choice of which move to sharpen
+- 11 guns with three upgrades each, 6 perks, 7 kinds of zombie and a boss
 - Online with a link or a code, up to four controllers on one screen, or both at once. Computer team mates fill in
-- Keyboard and mouse, controller, or phone. Installs as an app, and plays offline alone or on one screen
+- Keyboard and mouse, controller, or phone. On a phone the game can aim and shoot for you. Installs as an app, and plays offline alone or on one screen
 
 ## Controls
 
 | | Keyboard | Controller | Phone |
 | --- | --- | --- | --- |
 | Move, aim | WASD, mouse | Sticks | Thumbs |
-| Shoot | Left click | Right trigger | Push the right thumb out |
+| Shoot | Left click | Right trigger | Right thumb, or by itself |
 | Use, revive, buy | E | X | Use |
 | Reload, swap | R, Tab | X, Y | Buttons |
-| Grenade, power | G, Q | Right bumper, left bumper | Buttons |
-| Hit, dash | V, Space | B, A | Buttons |
+| Grenade | G | Right bumper | Button |
+| First move, second move | Q, C | Left bumper, left trigger | Buttons |
+| Hit, dash | V, Space | B, A | By itself, button |
 | Point at something, chat, menu | Z, Enter, Esc | Start for the menu | Top right |
 
 ## Run it at home
@@ -56,7 +59,8 @@ One player's browser runs the game (`src/sim.js`) and sends the others 15 snapsh
 | --- | --- |
 | `src/data.js` | Characters, guns, perks, zombies. Every number worth tuning |
 | `src/levels.js`, `src/steps.js` | The levels, and the kinds of mission they are made of. Start here to add one |
-| `src/map.js` | Town blocks and the Bus Depot |
+| `src/routes.js`, `src/map.js` | The long routes and the freight yard, then town blocks and the Bus Depot |
+| `src/moves.js` | All the special moves |
 | `src/sim.js`, `src/bots.js` | The game itself, and computer players |
 | `src/view.js`, `src/models.js` | The 3D picture, and every model, built in code |
 | `src/game.js`, `src/hud.js`, `src/input.js` | Menus and the main loop, what is drawn on top, controls |

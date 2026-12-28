@@ -51,7 +51,11 @@ def speak(text, voices, speed=1.):
     if TTS is None:
         D = sys.argv[1]; TTS = so.OfflineTts(so.OfflineTtsConfig(model=so.OfflineTtsModelConfig(kokoro=so.OfflineTtsKokoroModelConfig(model=f'{D}/model.onnx', voices=f'{D}/voices.bin', tokens=f'{D}/tokens.txt', data_dir=f'{D}/espeak-ng-data', dict_dir=f'{D}/dict', lexicon=f'{D}/lexicon-us-en.txt'), num_threads=2)))
     a = TTS.generate(text, sid=voices, speed=speed); x = resample_poly(np.array(a.samples), 147, 80); i = np.where(np.abs(x) > .012)[0]; return x[max(0, i[0] - 400):i[-1] + 2500] if len(i) else x
-CAST = dict(dutch=(17, .93, .95), kit=(2, 1.08, 1.03), sully=(16, 1.04, .99), doc=(5, 1.0, .98), abel=(27, .84, .93)) # voice, speed, size
+CAST = dict(june=(9, 1.03, 1.0), dutch=(17, .95, .95), kit=(2, 1.1, 1.03), sully=(16, 1.04, .99), doc=(5, 1.0, .98), abel=(27, .88, .93), moose=(14, 1.0, .88), wren=(10, .95, .98), pip=(18, 1.15, 1.1), nan=(21, .92, .92), rook=(11, 1.0, .9), vera=(7, 1.08, 1.0), echo=(8, 1.05, 1.0), hattie=(20, 1.0, .93), quill=(25, 1.02, 1.03), lou=(13, 1.0, .86), basil=(26, 1.08, 1.02), ray=(15, 1.05, 1.0), sarge=(12, 1.05, .9), miko=(4, 1.18, 1.05), little=(29, .85, 1.14)) # voice, speed, size
+def june(x): # a hand radio: squelch opens, a thin crushed voice over hiss, squelch closes
+    x = norm(x); y = bp(x, 420, 3100, 3); y = sat(norm(y), 3.2); hold = 5; y = np.repeat(y[::hold], hold)[:len(y)]; y = np.round(y * 40) / 40; y = bp(y, 380, 3300, 2); t = np.arange(len(y)) / SR; e = lp(np.abs(x), 12); e /= e.max() + 1e-9
+    fade = 1 - .28 * np.clip(np.interp(t, np.arange(0, t[-1] + 1, .35), rng.uniform(-1.2, 1, len(np.arange(0, t[-1] + 1, .35)))), 0, 1); hiss = bp(noise(len(y) / SR + .01)[:len(y)], 700, 3600); y = norm(y) * fade + hiss * (.045 + .05 * (1 - np.clip(e * 3, 0, 1))) + .35 * crackle(len(y) / SR + .02, 5, 2200)[:len(y)]
+    open_ = mix((0, clack(1700, .03) * .7), (.01, bp(noise(.13), 600, 3800) * np.exp(-T(.13) * 14) * .5)); shut = mix((0, bp(noise(.2), 700, 4200) * np.exp(-T(.2) * 13) * .75), (0, clack(1300, .03) * .8), (.03, np.sin(2 * np.pi * 1180 * T(.07)) * .16)); return mix((0, open_), (.11, y), (.13 + len(y) / SR, shut))
 def undead(text, sid, speed, r, grit=3.5, breath=.25, sub=.4):
     x = norm(rate(speak(text, sid, speed), r)); t = np.arange(len(x)) / SR; e = lp(np.abs(x), 18); e /= e.max() + 1e-9; growl = 1 - .55 * (.5 + .5 * np.sin(2 * np.pi * (27 + 6 * np.sin(t * 5)) * t)); y = sat(x * growl, grit) + breath * bp(noise(len(x) / SR + .01)[:len(x)], 500, 2600) * e + sub * rate(np.concatenate([x, np.zeros(len(x))]), .5)[:len(x)] * .8
     return STREET(lp(norm(y), 5200))
@@ -83,40 +87,65 @@ if 'fx' in want:
 
 voices = {}
 if 'voice' in want:
-    RADIO = lambda x: SMALL(sat(bp(x, 160, 6500), 1.4))
+    ROOMY = lambda x: SMALL(sat(hp(x, 90), 1.3))
     for who, text in json.loads(subprocess.check_output(['node', os.path.join(ROOT, 'tools/lines.mjs')])):
         sid, sp, size = CAST[who]; name = 'v_' + who[0] + hashlib.sha1((who + text).encode()).hexdigest()[:8]; voices[who + '|' + text] = name
-        if not os.path.exists(os.path.join(OUT, name + '.mp3')): x = rate(speak(text.replace('...', ', ').replace('DOWN', 'down').replace('YEARS', 'years').replace('ENGINE', 'engine').replace('WARM', 'warm').replace('SEE', 'see').replace('LOT', 'lot'), sid, sp / size), size); save(name, RADIO(norm(x)), br='56k', p=.88)
+        if not os.path.exists(os.path.join(OUT, name + '.mp3')): x = rate(speak(text.replace('...', ', ').replace('DOWN', 'down').replace('YEARS', 'years').replace('ENGINE', 'engine').replace('WARM', 'warm').replace('SEE', 'see').replace('LOT', 'lot'), sid, sp / size), size); save(name, june(x) if who == 'june' else ROOMY(norm(x)), br='56k', p=.88)
 
+LOOPS = {}
 if 'music' in want:
-    # two loops of the same 16 bars, so the game can slide between quiet and battle at any moment
-    BPM = 92; B = 60 / BPM; L = 16 * 4 * B; N = int(SR * L); roots = [36.7, 36.7, 43.65, 41.2, 36.7, 36.7, 49, 46.25] * 2; r2 = np.random.default_rng(9)
-    def loop(): return np.zeros(N + SR * 6)
-    def at(y, o, x, g=1.): i = int(o * SR); n = min(len(x), len(y) - i); y[i:i + n] += x[:n] * g
-    def wrap(y): z = y[:N].copy(); z[:len(y) - N] += y[N:]; return z
-    def pad(f, d, br=600): t = T(d); return sum(lp(saw(f * m * (1 + .002 * np.sin(2 * np.pi * (.13 + i * .07) * t + i)), d), br) * g for i, (m, g) in enumerate([(1, 1), (1.003, 1), (2, .5), (2.997, .3)])) * np.minimum(1, t / 1.2) * np.minimum(1, (d - t) / 1.2)
-    def pluck(f, d=1.4): t = T(d); return (np.sin(2 * np.pi * f * t + 2.2 * np.exp(-t * 9) * np.sin(2 * np.pi * f * 3.01 * t)) * np.exp(-t * 3.2)) * np.minimum(1, t / .003)
-    calm = loop()
-    for b, f in enumerate(roots): at(calm, b * 4 * B, pad(f * 2, 4 * B + 1.2), .16); at(calm, b * 4 * B, pad(f * 2 * [1.189, 1.189, 1.26, 1.189][b % 4], 4 * B + 1.2, 500), .08)
-    mel = [(0, 293.7), (1.5, 349.2), (3, 329.6), (6, 261.6), (8, 293.7), (9.5, 440), (11, 392), (14, 349.2), (16, 349.2), (17.5, 329.6), (19, 293.7), (22, 246.9), (24, 220), (26, 261.6), (28, 277.2)]
-    for o in (0, 32):
-        for q, f in mel: at(calm, (o + q) * B, pluck(f, 2), .17)
-    for k in range(9): at(calm, r2.uniform(0, L), norm(bp(r2.standard_normal(SR * 3), 200, 900) * np.sin(np.pi * T(3) / 3) ** 2), .05)
-    calm = wrap(HALL(calm)[:N + SR * 6]); bat = loop(); kick = sat(sweep(150, 42, .35, 22) * np.exp(-T(.35) * 9), 2.5); tom = lambda f: sat(sweep(f * 1.8, f, .4, 14) * np.exp(-T(.4) * 8), 2); hat = lambda: hp(noise(.05), 7000) * np.exp(-T(.05) * 90); sn = mix((0, bp(noise(.22), 900, 7000) * np.exp(-T(.22) * 19)), (0, sweep(260, 170, .15) * np.exp(-T(.15) * 24)))
-    for b, f in enumerate(roots):
-        s = b * 4 * B
-        for k in range(8):
-            d = B * .46; t = T(d); at(bat, s + k * B / 2, sat(lp(saw(f * 2, d) + saw(f * 2.01, d), 260 + 900 * np.exp(-k % 2)) * np.exp(-t * 3.5) * np.minimum(1, t / .004), 2), .3); at(bat, s + k * B / 2, hat(), .09 if k % 2 else .15)
-        for q in (0, 1.5, 2, 3.25): at(bat, s + q * B, kick, .55)
-        for q in (1, 3): at(bat, s + q * B, sn, .34)
-        if b % 4 == 3:
-            for i, q in enumerate((2.5, 2.75, 3, 3.25, 3.5, 3.75)): at(bat, s + q * B, tom(130 - i * 11), .35)
-        if b % 2: t = T(2 * B); at(bat, s + 2 * B, lp(saw(f * 8 * (1 + .01 * np.sin(2 * np.pi * 6 * t)), 2 * B), 1500) * np.sin(np.pi * t / (2 * B)), .07)
-        if b >= 8:
-            for q, m in ((0, 8), (.75, 9.51), (1.5, 11.99), (2.5, 10.68), (3.25, 9.51)): at(bat, s + q * B, sat(lp(saw(f * m, .4), 2200) * np.exp(-T(.4) * 7), 1.5), .1)
-    bat = wrap(SMALL(bat)[:N + SR * 6]); g = .82 / max(np.abs(calm * 1.5 + bat).max(), 1e-9)
-    save('m_calm', calm, br='112k', p=.8, fade=0); save('m_battle', bat, br='112k', p=.85, fade=0)
+    # every track is two layers of the same 32 bars: "lo" is already moving, "hi" joins when the fight starts
+    for f in os.listdir(OUT):
+        if f.startswith('m_'): os.remove(os.path.join(OUT, f))
+    kick = sat(sweep(165, 44, .3, 26) * np.exp(-T(.3) * 11), 2.8); snare = norm(mix((0, bp(noise(.24), 800, 8000) * np.exp(-T(.24) * 17)), (0, sweep(290, 175, .16) * np.exp(-T(.16) * 22) * .9))); hatc = hp(noise(.05), 7500) * np.exp(-T(.05) * 85); hato = hp(noise(.22), 6500) * np.exp(-T(.22) * 14); crash = hp(noise(1.8), 3500) * np.exp(-T(1.8) * 2.4); tomf = lambda f: sat(sweep(f * 1.9, f, .4, 15) * np.exp(-T(.4) * 8), 2); anvil = metal(410, .4, 14)
+    def gtr(f, d, mute=0): # a distorted fifth through a speaker cabinet
+        t = T(d); x = sum(saw(f * m * (1 + dt), d) for m in (1, 1.498, 2) for dt in (-.003, .003)); e = np.exp(-t * (16 if mute else 2.2)) * np.minimum(1, t / .003) * np.minimum(1, (d - t) / .01); return norm(lp(hp(np.tanh(x * e * 2.6), 90), 3600, 3))
+    def bass(f, d): t = T(d); return sat(lp(saw(f, d) + .6 * np.sin(2 * np.pi * f * t), 500) * np.exp(-t * 3) * np.minimum(1, t / .004), 2.2)
+    def lead(f, d, br=2600): t = T(d); v = 1 + .006 * np.sin(2 * np.pi * 5.6 * t) * np.minimum(1, t * 4); p = np.cumsum(f * v) / SR; return lp((2 * (p % 1) - 1) + .7 * (2 * ((p * 1.006) % 1) - 1), br) * np.minimum(1, t / .01) * np.exp(-t * 1.4) * np.minimum(1, (d - t) / .02)
+    def stab(f, d=.18): t = T(d); return lp(sum(saw(f * m, d) for m in (1, 1.189, 1.498)), 2400) * np.exp(-t * 14)
+    def pad2(f, d): t = T(d); return sum(lp(saw(f * m * (1 + .002 * np.sin(2 * np.pi * .17 * i * t)), d), 900) for i, m in enumerate((1, 1.189, 1.498, 2.003))) * np.minimum(1, t / .6) * np.minimum(1, (d - t) / .5)
+    S = lambda n: 2 ** (n / 12) # semitones
+    # name: bpm, root Hz, bass steps over 8 bars, riff (16ths: x chug, o open, . rest), drums, melody (16ths in 4 bars, semitones)
+    TRACKS = {
+        'road':  (126, 41.2, [0, 0, 3, 5, 0, 0, -2, 3], 'x.xxo.x.x.xxo.o.', 'rock', [(0, 12), (6, 15), (12, 17), (16, 19), (22, 17), (28, 15), (32, 12), (38, 10), (44, 12), (52, 7)]),
+        'drive': (138, 36.7, [0, 0, 0, 3, 5, 5, 3, 7], 'o.xxx.xxo.xxx.x.', 'four', [(0, 19), (4, 17), (8, 15), (14, 12), (16, 15), (24, 17), (32, 19), (36, 22), (40, 19), (48, 17), (56, 15)]),
+        'yard':  (112, 38.9, [0, 0, 1, 0, 0, 0, -4, -2], 'x..xx..xo..xx.xx', 'metal', [(0, 12), (3, 13), (8, 12), (16, 7), (24, 8), (32, 12), (35, 13), (40, 15), (48, 13)]),
+        'chase': (172, 43.65, [0, 0, -4, -2, 0, 0, 3, 5], 'x.x.x.xxo...x.x.', 'break', [(0, 12), (8, 15), (16, 14), (24, 10), (32, 12), (40, 19), (48, 17), (56, 15)]),
+        'dark':  (100, 34.6, [0, 0, 1, 1, 0, 0, 6, 5], '..xx..x...xx..o.', 'half', [(0, 12), (12, 13), (24, 18), (32, 17), (44, 13), (56, 12)]),
+        'depot': (132, 41.2, [0, 3, 0, 5, 0, 3, 7, 6], 'x.xx.xx.o.xx.xo.', 'rock', [(0, 12), (6, 11), (12, 12), (18, 15), (32, 19), (38, 18), (44, 15), (50, 12)]),
+        'boss':  (156, 32.7, [0, 0, 1, 0, 0, 0, 3, 1], 'xxxxo.xxxxxxo.o.', 'double', [(0, 24), (4, 25), (8, 24), (12, 19), (16, 20), (24, 19), (32, 24), (36, 27), (40, 25), (48, 24), (56, 20)]),
+    }
+    for name, (bpm, root, steps, riff, kit, mel) in TRACKS.items():
+        B = 60 / bpm; Q = B / 4; bars = 32; Ls = bars * 4 * B; N = int(SR * Ls); lo = np.zeros(N + SR * 5); hi = np.zeros(N + SR * 5); r2 = np.random.default_rng(len(name) * 7)
+        def at(y, o, x, g=1.): i = int(o * SR); n = min(len(x), len(y) - i); y[i:i + n] += x[:n] * g
+        chug = {n: (norm(gtr(root * 2 * S(n), Q * .95, 1)), norm(gtr(root * 2 * S(n), Q * 2.6))) for n in set(steps)}; bs = {n: norm(bass(root * 2 * S(n), Q * 1.9)) for n in set(steps)}
+        for b in range(bars):
+            s = b * 4 * B; n = steps[b % 8]; part = b // 8; full = part in (1, 3); half = part == 2 # verse, chorus, breakdown, chorus
+            for k in range(8): at(lo, s + k * 2 * Q, bs[n], .42 if k % 2 == 0 else .3)
+            for k in range(16): at(lo, s + k * Q, hatc, (.13 if k % 4 == 0 else .07) * (1 if not half or k % 2 == 0 else 0))
+            if b % 2 == 0: at(lo, s, norm(pad2(root * 4 * S(n), 8 * B)), .1)
+            if not half or b % 2 == 0: at(lo, s, kick, .55); at(lo, s + 2 * B, kick, .5)
+            if part >= 1 and not half: at(lo, s + B, snare, .16); at(lo, s + 3 * B, snare, .16)
+            for k, c in enumerate(riff): # guitars
+                if c == '.' or (half and k > 7 and b % 2): continue
+                x = chug[n][c == 'o']; at(hi, s + k * Q, x, .3 if c == 'x' else .36)
+            K = {'rock': [0, 6, 8, 10], 'four': [0, 4, 8, 12], 'metal': [0, 3, 8, 11], 'break': [0, 5, 10], 'half': [0, 7, 10], 'double': list(range(0, 16, 1 if full else 2))}[kit]; Sn = {'half': [8], 'break': [4, 12, 15] if b % 2 else [4, 12]}.get(kit, [4, 12])
+            if half: K = [0, 8] if kit != 'double' else [0, 3, 6, 8, 11, 14]; Sn = [8]
+            for k in K: at(hi, s + k * Q, kick, .62 if kit != 'double' else .46)
+            for k in Sn: at(hi, s + k * Q, snare, .5)
+            for k in range(0, 16, 2): at(hi, s + k * Q, hato if (full and k % 4 == 2) else hatc, .13 if full else .16)
+            if kit == 'metal' and not half: at(hi, s + 6 * Q, anvil, .16); at(hi, s + 14 * Q, anvil, .12)
+            if b % 8 == 0: at(hi, s, crash, .26)
+            if b % 4 == 3:
+                for i, k in enumerate((8, 9, 10, 12, 13, 14, 15) if b % 8 == 7 else (12, 13, 14, 15)): at(hi, s + k * Q, tomf(150 - i * 13), .42)
+            if kit in ('four', 'break') and full:
+                for k in (3, 6, 11, 14): at(hi, s + k * Q, norm(stab(root * 8 * S(n))), .14)
+        for sec in range(8): # the tune comes in for the choruses, an octave down and lonely in the breakdown
+            if sec // 2 in (1, 3) or sec == 5:
+                for i, (k, n) in enumerate(mel): d = ((mel[i + 1][0] if i + 1 < len(mel) else 64) - k) * Q; f = root * 4 * S(n); at(hi if sec != 5 else lo, sec * 16 * B + k * Q, norm(lead(f, min(d * .96, 1.6))), .2 if sec != 5 else .15); (sec // 2 == 3) and at(hi, sec * 16 * B + k * Q, norm(lead(f * 1.498, min(d * .96, 1.6))), .11)
+        for tag, y, rm, br in (('lo', lo, SMALL, '80k'), ('hi', hi, SMALL, '112k')): y = rm(y)[:N + SR * 5]; z = y[:N].copy(); z[:len(y) - N] += y[N:]; z = hp(z, 34); z = norm(z, 1); z = z - .5 * lp(z, 130) + (2.6 if tag == 'hi' else 2.0) * bp(z, 650, 4200, 1) + (1.2 if tag == 'hi' else .8) * hp(z, 5000); save(f'm_{name}_{tag}', sat(norm(z, 1), 1.6 if tag == 'hi' else 1.1), br=br, p=.82 if tag == 'hi' else .7, fade=0)
+        LOOPS[name] = Ls; print('track', name, round(Ls, 1), 's', flush=True)
 p = os.path.join(OUT, 'index.json'); old = json.load(open(p)) if os.path.exists(p) else {}; v = voices or old.get('voices', {}); keep = set(v.values())
 for f in os.listdir(OUT):
     if f.startswith('v_') and f[:-4] not in keep: os.remove(os.path.join(OUT, f))
-json.dump({'files': sorted(f[:-4] for f in os.listdir(OUT) if f.endswith('.mp3')), 'voices': v, 'loop': 16 * 4 * 60 / 92}, open(p, 'w')); print(len(os.listdir(OUT)), 'files', sum(os.path.getsize(os.path.join(OUT, f)) for f in os.listdir(OUT)) // 1024, 'KB')
+json.dump({'files': sorted(f[:-4] for f in os.listdir(OUT) if f.endswith('.mp3')), 'voices': v, 'loops': LOOPS or old.get('loops', {})}, open(p, 'w')); print(len(os.listdir(OUT)), 'files', sum(os.path.getsize(os.path.join(OUT, f)) for f in os.listdir(OUT)) // 1024, 'KB')

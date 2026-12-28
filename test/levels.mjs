@@ -1,9 +1,12 @@
-// Computer players finish every level, with 1 and with 4 on the team.
-import { Sim } from '../src/sim.js'; import { LEVELS } from '../src/levels.js'; import { TICK } from '../src/data.js';
-const only = process.argv[2] ? [Number(process.argv[2])] : LEVELS.map((l) => l.n); let bad = 0;
-for (const n of only) for (const crew of [1, 4]) { const res = []; for (const seed of [1, 2, 3]) {
-  const sim = new Sim({ mode: 'campaign', level: n, diff: 'normal', seed: seed * 7919 }); for (let k = 0; k < crew; k++) sim.addPlayer({ id: 'b' + k, name: 'Bot ' + k, char: ['dutch', 'kit', 'sully', 'doc'][k], bot: true });
-  const t0 = performance.now(); let max = 0; while (!sim.s.over && sim.s.t < 900) { sim.step(TICK); sim.events.length = 0; max = Math.max(max, sim.s.z.length); if (sim.tick % 300 === 0) sim.snap(); if (sim.s.players.some((p) => !isFinite(p.x)) || sim.s.z.some((z) => !isFinite(z.x))) throw new Error('NaN'); }
-  const o = sim.s.over; res.push(`${o ? (o.win ? 'WIN ' : 'lost') : 'STUCK'} ${Math.round(sim.s.t)}s step ${sim.s.step + 1}/${LEVELS[n - 1].steps.length} kills ${sim.s.kills} downs ${sim.s.downs} max ${max} ${((performance.now() - t0) / sim.tick).toFixed(2)}ms`); if (!o) { bad++; const p = sim.s.players[0]; res.push(`at ${p.x.toFixed(1)},${p.y.toFixed(1)} st${p.st} left ${JSON.stringify(sim.s.st)}`); } }
-  if (crew === 4 && !res.some((r) => r.startsWith('WIN'))) bad++; console.log(`L${n} x${crew}: ` + res.join(' | ')); }
-if (bad) { console.log(bad + ' problems'); process.exit(1); }
+// Computer players finish every level, alone and as a team of four, and the side jobs can all be done.
+import { Sim } from '../src/sim.js'; import { LEVELS } from '../src/levels.js'; import { TICK, CHAR_IDS } from '../src/data.js';
+const only = process.argv[2] ? [Number(process.argv[2])] : LEVELS.map((l) => l.n), seeds = [1, 2, 3, 4]; let bad = 0;
+for (const n of only) { for (const crew of [1, 4]) { const res = []; let wins = 0, tt = 0, dd = 0; for (const seed of seeds) {
+  const sim = new Sim({ mode: 'campaign', level: n, diff: 'normal', seed: seed * 7919 }); for (let k = 0; k < crew; k++) sim.addPlayer({ id: 'b' + k, name: 'Bot ' + k, char: CHAR_IDS[(seed * 5 + k * 3) % 20], bot: true, load: { lv: Math.min(10, n) } });
+  while (!sim.s.over && sim.s.t < 1000) { sim.step(TICK); sim.events.length = 0; if (sim.tick % 300 === 0) sim.snap(); if (sim.s.players.some((p) => !isFinite(p.x)) || sim.s.z.some((z) => !isFinite(z.x))) throw new Error('NaN'); }
+  const o = sim.s.over; if (o?.win) { wins++; tt += sim.s.t; } dd += sim.s.downs; if (!o?.win) res.push(`${o ? 'lost' : 'STUCK'} at step ${sim.s.step + 1}/${LEVELS[n - 1].steps.length} after ${Math.round(sim.s.t)}s`); if (!o) { bad++; const p = sim.s.players[0]; res.push(`at ${(p.x / 1.5).toFixed(1)},${(p.y / 1.5).toFixed(1)} ${JSON.stringify(sim.s.st)}`); } }
+  if (crew === 4 && !wins) bad++; console.log(`Level ${n}, ${crew} player${crew > 1 ? 's' : ''}: won ${wins} of ${seeds.length}, ${Math.round(tt / (wins || 1))}s, ${dd} downs ${res.join('; ')}`); }
+  // the side job
+  const sim = new Sim({ mode: 'campaign', level: n, diff: 'easy', seed: 5 }); if (!sim.s.side) continue; const p = sim.addPlayer({ id: 'a', name: 'A', char: 'doc' }), go = (x, y, u = 0, t = 1) => { sim.teleport(p, x, y); for (let k = 0; k < t * 30; k++) { p.inv = 9; sim.input('a', { x: p.x, y: p.y, a: 0, tp: p.tp, u, f: 0, e: 0 }); sim.step(TICK); sim.events.length = 0; } }; for (const k of sim.map.doors.keys()) if (sim.map.doors[k].gate) sim.openDoor(k);
+  if (sim.s.side.lock) { const key = sim.s.items.find((i) => i.k === 'key'), d = sim.map.doors[sim.s.side.door], D = sim.map.flood([sim.map.anchors.start]); if (D[sim.map.i(Math.floor(key.x / 1.5), Math.floor(key.y / 1.5))] === 65535) throw new Error('key out of reach in ' + n); go(key.x, key.y); go(d.x, d.y + 1.6, 1, 1.5); } else { const c = sim.s.chests.find((q) => q.side); go(c.x, c.y + 1.2, 1, 1.5); } if (sim.s.side.st !== 2 || !sim.s.items.some((i) => i.gun === sim.s.side.gun)) { console.log('side job broken in ' + n, sim.s.side, p.hint); bad++; } }
+if (bad) { console.log(bad + ' problems'); process.exit(1); } console.log('every level and side job works');

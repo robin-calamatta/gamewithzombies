@@ -7,12 +7,43 @@ export const BLEED_OUT = 30;        // seconds a downed player has
 export const REVIVE_TIME = 4;
 export const COLORS = ['#ffc21a', '#ff5b8a', '#57d6ff', '#7ee06a'];
 
+/* Twenty people. hp and sp are multipliers, trait is always on, moves are the two specials.
+   unlock: how you get them (nothing = from the start). Levels only ever add a little, see levelBonus. */
+const C = (name, role, color, hp, sp, trait, m1, m2, unlock) => ({ name, role, color, hp, sp, trait, moves: [m1, m2], unlock });
 export const CHARS = {
-  dutch: { name: 'Dutch', role: 'The Driver', color: '#ffc21a', ability: 'Turret', about: 'Drops a turret that shoots for 14 seconds.', cool: 45 },
-  kit: { name: 'Kit', role: 'The Cheerleader', color: '#ff5b8a', ability: 'Rally', about: 'The whole team moves, shoots and reloads faster for 8 seconds.', cool: 40 },
-  sully: { name: 'Sully', role: 'The Sword Guy', color: '#57d6ff', ability: 'Whirlwind', about: 'Three seconds of spinning blade. Nothing can grab him.', cool: 28 },
-  doc: { name: 'Doc Imani', role: 'The Medic', color: '#7ee06a', ability: 'Healing field', about: 'Heals everyone inside, and revives go twice as fast.', cool: 38 },
+  dutch: C('Dutch', 'The Driver', '#ffc21a', 1.05, 1, 'fix', ['turret', 'Turret', 38], ['wave', 'Bus Horn', 18]),
+  kit: C('Kit', 'The Cheerleader', '#ff5b8a', .95, 1.06, 'quick', ['rally', 'Rally', 36], ['slam', 'High Kick', 16]),
+  sully: C('Sully', 'The Sword Guy', '#57d6ff', 1.05, 1.02, 'melee', ['whirl', 'Whirlwind', 26], ['strike', 'Dash Slash', 12]),
+  doc: C('Doc Imani', 'The Medic', '#7ee06a', .95, 1, 'medic', ['heal', 'Healing Field', 32], ['pulse', 'Adrenaline Shot', 60]),
+  moose: C('Moose', 'The Goalie', '#e2574c', 1.45, .9, 'armor', ['taunt', 'Come Get Me', 28], ['slam', 'Body Check', 16], { level: 1 }),
+  wren: C('Wren', 'The Hunter', '#a9b84a', .85, 1.05, 'crit', ['eye', 'Deadeye', 30], ['cloak', 'Go Quiet', 30], { level: 2 }),
+  pip: C('Pip', 'The Birthday Clown', '#ff8ad8', .95, 1.02, 'nade', ['decoy', 'Party Box', 24], ['smoke', 'Confetti', 26], { level: 3 }),
+  nan: C('Nan', 'The Retired Firefighter', '#ff7a3c', 1.1, .95, 'blast', ['freeze', 'Extinguisher', 24], ['wave', 'Fire Hose', 16], { level: 4 }),
+  rook: C('Rook', 'The Night Guard', '#7f8cff', 1.2, .95, 'armor', ['dome', 'Riot Shield', 34], ['shock', 'Taser', 16], { level: 5 }),
+  vera: C('Vera', 'The Electrician', '#ffe14a', .95, 1, 'fix', ['shock', 'Short Circuit', 18], ['drone', 'Drone', 36], { level: 6 }),
+  echo: C('Echo', 'The DJ', '#c06bff', .95, 1.03, 'quick', ['wave', 'Drop the Bass', 15], ['pull', 'Feedback Loop', 32], { level: 7 }),
+  abel: C('Abel', 'The Radio Man', '#b9a6d8', .9, .96, 'steady', ['drone', 'Old Reliable', 34], ['barrage', 'Call It In', 40], { level: 8 }),
+  hattie: C('Hattie', 'The Miner', '#d79a4a', 1.15, .95, 'blast', ['mines', 'Blasting Caps', 24], ['slam', 'Pickaxe Drop', 16], { level: 9 }),
+  quill: C('Professor Quill', 'The Scientist', '#6fe0c8', .85, 1, 'steady', ['pull', 'Tiny Black Hole', 34], ['freeze', 'Liquid Nitrogen', 26], { level: 10 }),
+  lou: C('Big Lou', 'The Butcher', '#d8433a', 1.25, .93, 'melee', ['siphon', 'Blood Rush', 30], ['strike', 'Cleaver Charge', 14], { kills: 500 }),
+  basil: C('Basil', 'The Chef', '#f3f0e4', 1, 1, 'scav', ['fire', 'Grease Fire', 24], ['saw', 'Frying Pan', 11], { round: 5 }),
+  ray: C('Ray and Biscuit', 'The Dog Walker', '#c98a55', 1, 1.03, 'luck', ['dog', 'Good Boy', 34], ['ammo', 'Treat Bag', 45], { side: 3 }),
+  sarge: C('Sarge', 'The Quartermaster', '#7c8f55', 1.1, .97, 'scav', ['ammo', 'Resupply', 42], ['barrage', 'Mortar Strike', 38], { round: 10 }),
+  miko: C('Miko', 'The Courier', '#35e0ff', .85, 1.1, 'quick', ['adren', 'Red Light Run', 26], ['strike', 'Drive-by', 12], { stars: 18 }),
+  little: C('Little Green', 'Half Zombie, All Heart', '#9ad04a', 1.3, .95, 'melee', ['taunt', 'Family Meeting', 28], ['siphon', 'Snack Time', 32], { boss: 1 }),
 };
+export const TRAITS = { fix: 'Opens, repairs and fits things a third faster', quick: 'Dashes recharge faster', melee: 'Hits 40% harder up close', medic: 'Revives 30% faster', armor: 'Takes 12% less damage', crit: 'More critical hits', nade: 'Carries two more grenades', blast: 'Half damage from blasts and acid', steady: 'Shoots a quarter straighter', scav: 'Gets more from ammo boxes', luck: 'Zombies drop more' };
+export const MOVES = {
+  turret: 'Drops a turret that shoots by itself.', rally: 'The whole team moves, shoots and reloads faster.', whirl: 'Spin with a blade out.', heal: 'A circle that heals, and doubles revive speed.', taunt: 'Every zombie nearby goes for you, and you take far less damage.', eye: 'Every shot is a critical hit and goes through.', decoy: 'Zombies chase it. Then it goes off.', freeze: 'Freezes everything in front of you.',
+  wave: 'Blows everything in front of you off its feet.', slam: 'Knocks back everything around you.', strike: 'Dash through a line of zombies, cutting as you go.', pulse: 'Heals the team at once, and picks up anyone down close by.', cloak: 'Zombies lose sight of you.', smoke: 'Zombies inside crawl and miss.', dome: 'A dome that stops most damage inside it.', shock: 'Lightning jumps through everything close.', drone: 'Follows you and shoots.', pull: 'Drags zombies into one spot.', barrage: 'Shells land where you aim.', mines: 'Three mines around your feet.', siphon: 'Damage you do heals you.', fire: 'Sets the ground on fire.', saw: 'Bounces from zombie to zombie.', dog: 'A dog that hunts for you.', ammo: 'Ammo and a grenade for everybody.', adren: 'You run and shoot much faster.',
+};
+export const MAX_LEVEL = 10;
+export const xpFor = (lv) => 120 + lv * 90;                      // from this level to the next
+export const levelBonus = (lv) => 1 + (Math.max(1, Math.min(MAX_LEVEL, lv)) - 1) * .01; // health and damage: 9% at most
+// level 3: pick which of the two moves gets stronger. Level 8: both.
+export const sharp = (lv, pick, n) => (lv >= 8 || (lv >= 3 && pick === n) ? 1.3 : 1);
+export const unlockText = (u) => !u ? '' : u.level ? `Finish level ${u.level}` : u.kills ? `${u.kills} kills in total` : u.round ? `Reach round ${u.round} in survival` : u.side ? `Do ${u.side} side jobs` : u.stars ? `Earn ${u.stars} stars` : 'Beat Big Green on Nightmare';
+export const isOpen = (id, prog) => { const u = CHARS[id]?.unlock; if (!u) return !!CHARS[id]; const d = prog.done || {}; return u.level ? !!d[u.level] : u.kills ? (prog.kills || 0) >= u.kills : u.round ? (prog.best || 0) >= u.round : u.side ? Object.keys(prog.side || {}).length >= u.side : u.stars ? Object.values(d).reduce((a, b) => a + b, 0) >= u.stars : !!prog.nightmare; };
 export const CHAR_IDS = Object.keys(CHARS);
 
 // rate = seconds between shots, spread in radians, push = knockback
@@ -54,7 +85,7 @@ export const ZOMBIES = [
   { id: 'brute', hp: 850, speed: 1.9, r: .75, dmg: 45, reach: 1.5, pts: 300, size: 1.65, heavy: 1 },
   { id: 'bloater', hp: 170, speed: 1.4, r: .6, dmg: 12, reach: .9, pts: 90, size: 1.2 },
   { id: 'spitter', hp: 90, speed: 2, r: .42, dmg: 14, reach: .9, pts: 90, size: 1.08 },
-  { id: 'green', hp: 9000, speed: 2.3, r: 1.25, dmg: 55, reach: 2.4, pts: 2500, size: 3, heavy: 1, boss: 1, name: 'Big Green' },
+  { id: 'green', hp: 12000, speed: 2.3, r: 1.25, dmg: 55, reach: 2.4, pts: 2500, size: 3, heavy: 1, boss: 1, name: 'Big Green' },
 ];
 export const Z = Object.fromEntries(ZOMBIES.map((z, i) => [z.id, i]));
 

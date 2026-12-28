@@ -5,7 +5,7 @@ import { STEPS } from './steps.js';
 const H = Math.hypot;
 
 export function botThink(sim, p, dt) {
-  const s = sim.s, m = sim.map, inp = (p.inp = { ...p.inp, f: 0, u: 0, mv: 0 }); for (const k of ['s', 'r', 'g', 'b', 'm', 'e']) inp[k] ||= 0; if (p.st === 2) return;
+  const s = sim.s, m = sim.map, inp = (p.inp = { ...p.inp, f: 0, u: 0, mv: 0 }); for (const k of ['s', 'r', 'g', 'b', 'b2', 'm', 'e']) inp[k] ||= 0; if (p.st === 2) return;
   if (!sim.lv && s.round > 1 && p.tierFor !== s.round) { p.tierFor = s.round; const k = s.round < 4 ? 'compact' : s.round < 8 ? 'carbine' : 'lmg'; sim.give(p, k, Math.min(3, Math.floor(s.round / 6)), true); }
   for (const g of p.g) if (g[3] >= 0 && g[3] < 30) g[3] = 60; // they never run dry
   let foe = null, fd = 1e9, close = 0, ax = 0, ay = 0; for (const z of s.z) { if (z.dead) continue; const d = H(z.x - p.x, z.y - p.y) - ZOMBIES[z.k].r; if (d < (z.k === 5 ? 4.6 : 3.6) && z.awake) { close++; const w = ((z.k === 5 ? 4.8 : 3.8) - d) * (ZOMBIES[z.k].heavy || z.k === 5 ? 2 : 1); ax += (p.x - z.x) / (d + .6) * w; ay += (p.y - z.y) / (d + .6) * w; } if (d < fd && (z.awake || d < 7) && d < GUNS[p.g[p.gi][0]].range * .8 && m.sees(p.x, p.y, z.x, z.y)) { fd = d; foe = z; } }
@@ -19,7 +19,7 @@ export function botThink(sim, p, dt) {
   else if (task) { goal = task; const d = H(task.x - p.x, task.y - p.y); if (task.shoot) { stop = task.far || 6; if (!foe && d < 13 && m.sees(p.x, p.y, task.x, task.y)) aim = task; } if (task.press && d < 1.9 * (task.press > 1 ? 2 : 1) && sim.tick % 12 === 0) inp.e++; if (task.hold && d < 2.2) { inp.u = 1; hands = true; } if (task.press === 4) stop = 3; }
   else if (!sim.lv) { goal = m.start; stop = 5; }
   if (aim) { const wob = Math.sin(s.t * 2.3 + p.x) * .1 + Math.sin(s.t * 5.1 + p.y) * .06; p.a = turn(p.a, Math.atan2(aim.y - p.y, aim.x - p.x) + wob, dt * 6); if (Math.abs(turn(0, Math.atan2(aim.y - p.y, aim.x - p.x) - p.a, 9)) < .22 && (s.t * .8 + p.id.charCodeAt(1) * .3) % 1 < .75) inp.f = 1; inp.ad = H(aim.x - p.x, aim.y - p.y); }
-  if (close >= 3 && p.mc <= 0 && fd < 1.4) inp.m++; if (close >= 6 && p.nd > 0 && sim.R() < dt) inp.g++; if ((close >= 5 || (p.hp < 45 && close > 1) || s.z.some((z) => ZOMBIES[z.k].boss)) && p.ab <= 0) inp.b++;
+  if (close >= 3 && p.mc <= 0 && fd < 1.4) inp.m++; if (close >= 6 && p.nd > 0 && sim.R() < dt) inp.g++; if ((close >= 5 || (p.hp < 45 && close > 1) || s.z.some((z) => ZOMBIES[z.k].boss)) && p.ab <= 0) inp.b++; if (close >= 4 && p.ab2 <= 0 && p.ab > 0) inp.b2++;
   let vx = 0, vy = 0; if (goal) { const d = H(goal.x - p.x, goal.y - p.y); if (d > stop || (task && !lead && !m.sees(p.x, p.y, goal.x, goal.y))) { const f = m.walkable(p.x, p.y, goal.x, goal.y, PR) ? [(goal.x - p.x) / d, (goal.y - p.y) / d] : m.flow(sim.flood(goal), p.x, p.y); if (f) { vx = f[0]; vy = f[1]; } } }
   if (close) { const l = H(ax, ay) || 1, w = hands ? 0 : Math.min(1.7, l * .35); vx = vx * (hands ? 0 : .85) + ax / l * w; vy = vy * (hands ? 0 : .85) + ay / l * w; } else if (hands) vx = vy = 0;
   const l = H(vx, vy); if (l > .12) { const v = playerSpeed(p, s.rally > 0) * Math.min(1, l) / l * dt; const ox = p.x, oy = p.y; m.move(p, vx * v, vy * v, PR); pushFromBus(p, s.bus); inp.mv = 1; if (H(p.x - ox, p.y - oy) < v * l * .2) { p.jam = (p.jam || 0) + dt; if (p.jam > .4) { const f = goal && m.flow(sim.flood(goal), p.x, p.y); if (f) m.move(p, f[0] * v, f[1] * v, PR); } } else p.jam = 0; if (!aim) p.a = turn(p.a, Math.atan2(vy, vx), dt * 7); }
