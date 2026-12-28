@@ -11,7 +11,7 @@ Twelve years later the bus runs again. The original is still here, untouched: [/
 - **Survival**: the Bus Depot. Endless rounds, doors, wall guns, a mystery box, perks, an upgrade bench, a trap, and a way out
 - **June**, on the radio from a fire lookout tower, tells you what is going on
 - 20 characters to unlock, each with two special moves, ten levels, and a choice of which move to sharpen
-- Everybody starts with a pistol and $500. Kills earn money for guns and ammo off the gun boards, a mystery box and an ammo locker, on every campaign level too. Your guns and money carry on to the next level
+- Everybody starts with a pistol and $500. Kills (and only kills) earn money for guns and ammo off the gun boards, a mystery box and an ammo locker, on every campaign level too. Your guns and money carry on to the next level
 - 11 guns with three upgrades each, 6 perks, 7 kinds of zombie and a boss
 - Online with a link or a code, up to four controllers on one screen, or both at once. Computer team mates fill in
 - Keyboard and mouse, controller, or phone. On a phone the game can aim and shoot for you. Installs as an app, and plays offline alone or on one screen

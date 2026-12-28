@@ -49,23 +49,25 @@ export const CHAR_IDS = Object.keys(CHARS);
 // rate = seconds between shots, spread in radians, push = knockback
 export const GUNS = {
   pistol: { name: 'Service Pistol', dmg: 27, rate: .19, mag: 12, pool: Infinity, reload: 1.1, range: 22, spread: .025, push: .6, snd: 'pistol', len: .34 },
-  revolver: { name: 'Judge Revolver', dmg: 95, rate: .42, mag: 6, pool: 72, reload: 1.9, range: 26, spread: .012, pierce: 1, push: 2, snd: 'revolver', len: .42, cost: 900 },
-  compact: { name: 'Compact SMG', dmg: 23, rate: .085, mag: 28, pool: 252, reload: 1.5, range: 18, spread: .07, push: .5, snd: 'smg', len: .46, cost: 1000 },
-  drum: { name: 'Drum Gun', dmg: 25, rate: .095, mag: 60, pool: 300, reload: 2.6, range: 19, spread: .085, push: .6, snd: 'smg2', len: .62, cost: 1600 },
-  pump: { name: 'Pump Shotgun', dmg: 26, rate: .72, mag: 7, pool: 63, reload: 2.2, range: 12, spread: .19, pellets: 8, pierce: 1, push: 5, snd: 'pump', len: .7, cost: 1200 },
-  double: { name: 'Double Barrel', dmg: 42, rate: .28, mag: 2, pool: 60, reload: 1.5, range: 10, spread: .27, pellets: 9, pierce: 1, push: 8, snd: 'double', len: .6, cost: 1100 },
-  carbine: { name: 'Carbine', dmg: 36, rate: .115, mag: 30, pool: 240, reload: 1.8, range: 26, spread: .035, push: .8, snd: 'rifle', len: .74, cost: 1800 },
-  hunting: { name: 'Hunting Rifle', dmg: 210, rate: .85, mag: 5, pool: 60, reload: 2.1, range: 38, spread: .004, pierce: 5, push: 6, snd: 'sniper', len: .95, cost: 1500 },
-  lmg: { name: 'Light Machine Gun', dmg: 40, rate: .09, mag: 100, pool: 300, reload: 4.2, range: 26, spread: .06, pierce: 1, push: 1, slow: .85, snd: 'lmg', len: .95, cost: 3000 },
-  thumper: { name: 'Grenade Launcher', dmg: 230, rate: .8, mag: 6, pool: 36, reload: 3, range: 20, spread: .02, lob: 'grenade', push: 0, snd: 'thump', len: .6, box: 1 },
-  arc: { name: 'Arc Caster', dmg: 150, rate: .55, mag: 14, pool: 84, reload: 2.4, range: 15, spread: .05, chain: 6, push: 0, snd: 'arc', len: .75, box: 1, wonder: 1 },
+  revolver: { name: 'Judge Revolver', dmg: 95, rate: .42, mag: 6, pool: 42, reload: 1.9, range: 26, spread: .012, pierce: 1, push: 2, snd: 'revolver', len: .42, cost: 900 },
+  compact: { name: 'Compact SMG', dmg: 23, rate: .085, mag: 28, pool: 140, reload: 1.5, range: 18, spread: .07, push: .5, snd: 'smg', len: .46, cost: 1000 },
+  drum: { name: 'Drum Gun', dmg: 25, rate: .095, mag: 60, pool: 180, reload: 2.6, range: 19, spread: .085, push: .6, snd: 'smg2', len: .62, cost: 1600 },
+  pump: { name: 'Pump Shotgun', dmg: 26, rate: .72, mag: 7, pool: 35, reload: 2.2, range: 12, spread: .19, pellets: 8, pierce: 1, push: 5, snd: 'pump', len: .7, cost: 1200 },
+  double: { name: 'Double Barrel', dmg: 42, rate: .28, mag: 2, pool: 32, reload: 1.5, range: 10, spread: .27, pellets: 9, pierce: 1, push: 8, snd: 'double', len: .6, cost: 1100 },
+  carbine: { name: 'Carbine', dmg: 36, rate: .115, mag: 30, pool: 150, reload: 1.8, range: 26, spread: .035, push: .8, snd: 'rifle', len: .74, cost: 1800 },
+  hunting: { name: 'Hunting Rifle', dmg: 210, rate: .85, mag: 5, pool: 35, reload: 2.1, range: 38, spread: .004, pierce: 5, push: 6, snd: 'sniper', len: .95, cost: 1500 },
+  lmg: { name: 'Light Machine Gun', dmg: 40, rate: .09, mag: 100, pool: 200, reload: 4.2, range: 26, spread: .06, pierce: 1, push: 1, slow: .85, snd: 'lmg', len: .95, cost: 3000 },
+  thumper: { name: 'Grenade Launcher', dmg: 230, rate: .8, mag: 6, pool: 18, reload: 3, range: 20, spread: .02, lob: 'grenade', push: 0, snd: 'thump', len: .6, box: 1 },
+  arc: { name: 'Arc Caster', dmg: 150, rate: .55, mag: 14, pool: 42, reload: 2.4, range: 15, spread: .05, chain: 6, push: 0, snd: 'arc', len: .75, box: 1, wonder: 1 },
 };
 // what each campaign level has on its walls, and from which level the mystery box can hold a gun
 export const WALLS = { 1: ['compact', 'pump'], 2: ['compact', 'double', 'pump'], 3: ['compact', 'revolver', 'pump'], 4: ['drum', 'pump', 'compact'], 5: ['drum', 'double', 'carbine'], 6: ['carbine', 'pump', 'drum'], 7: ['carbine', 'drum', 'pump'], 8: ['carbine', 'hunting', 'drum'], 9: ['lmg', 'carbine', 'pump'], 10: ['lmg', 'carbine', 'drum'] };
 export const BOX_FROM = { compact: 1, pump: 1, double: 1, revolver: 1, drum: 2, carbine: 3, hunting: 4, arc: 4, thumper: 5, lmg: 6 };
+export const killPay = (level) => (level > 5 ? .24 : .35); // share of a zombie's points paid in cash on campaign levels
+export const AMMO_PICKUP = .18; // how much of a full load one ammo pickup gives
 export const BOX_COST = 950, START_MONEY = 500;
-export const lateMoney = (level) => (level > 1 ? Math.min(4000, START_MONEY + 450 * (level - 1)) : START_MONEY); // for somebody who joins without having played the level before
-export const ammoCost = (g, tier) => Math.round((g.cost || 2400) * (tier ? 1 : .5) / 50) * 50;
+export const lateMoney = (level) => (level > 1 ? Math.min(2500, START_MONEY + 250 * (level - 1)) : START_MONEY); // for somebody who joins without having played the level before
+export const ammoCost = (g, tier) => Math.round((g.cost || 2400) * (tier ? .6 : .3) / 50) * 50;
 export const GUN_IDS = Object.keys(GUNS);
 export const TIER_NAMES = ['', 'Mk II', 'Mk III', 'Mk IV'];
 export const tierDamage = (t) => 1 + t * 1.1;
