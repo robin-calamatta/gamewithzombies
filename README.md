@@ -69,6 +69,8 @@ One player's browser runs the game (`src/sim.js`) and sends the others 15 snapsh
 | `src/net.js`, `src/world.js` | The connection, and making movement smooth |
 | `tools/make_sounds.py` | Makes all sounds, music and voices |
 
+Every push reaches everybody, installed copies too. The game compares itself with `/version.json` when it opens, when you come back to it and every five minutes, and reloads on the menus, in a lobby or between levels, never in the middle of one.
+
 `npm test` has computer players finish every level, and tries every door, gun and machine in the depot, buys every gun on every level, and checks the arrows from thousands of spots.
 
 To add sounds without redoing the old ones: `python3 tools/make_sounds.py MODEL_DIR fx2 voice music new`. The Santa music uses Shchedryk by Mykola Leontovych (1916).
