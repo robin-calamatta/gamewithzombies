@@ -17,6 +17,7 @@ export class World {
     const pe = (o.pe || []).map((u) => { const c = b.o.pe?.find((v) => v[0] === u[0]), e = a.o.pe?.find((v) => v[0] === u[0]), [i, k2, x, y, r, mv] = u; return { i, k: k2, x: c && e ? mix(e[2], c[2], f) : x, y: c && e ? mix(e[3], c[3], f) : y, a: r, mv }; });
     const sh = o.sh.map(([i, k2, x, y, r, d, q, T]) => { const tt = Math.max(0, q + Math.min(.25, t - o.t)), g = Math.max(0, Math.min(1, tt / (k2 === 'frag' ? .55 : T))); return { i, k: k2, x: x + Math.cos(r) * d * g, y: y + Math.sin(r) * d * g, a: r, f: g, t: tt }; });
     const bu = o.bu && a.o.bu && b.o.bu ? { x: mix(a.o.bu[0], b.o.bu[0], f), y: o.bu[1], a: o.bu[2], hp: o.bu[3], go: o.bu[4] } : o.bu ? { x: o.bu[0], y: o.bu[1], a: o.bu[2], hp: o.bu[3], go: o.bu[4] } : null;
-    return { o, t, z, p, np, pe, sh, bu };
+    let ride = null; if (o.rn) { let c = b.o.rn, e = a.o.rn || c, d = c[0], L = this.map?.run?.loop ? this.map.run.len : 0, q = d - e[0]; if (L) q -= Math.round(q / L) * L; if (Math.abs(q) < 12) d = e[0] + q * f; ride = { d: L ? (d + L) % L : d, go: c[1] }; }
+    return { o, t, z, p, np, pe, sh, bu, ride };
   }
 }

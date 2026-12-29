@@ -3,7 +3,7 @@
 import { CELL } from './data.js';
 
 export const OPEN = 0, WALL = 1, LOW = 2, WINDOW = 3, DOOR = 4; // LOW stops feet but not bullets
-export const FLOOR = { grass: 0, road: 1, pave: 2, wood: 3, tile: 4, dirt: 5, concrete: 6, water: 7, gravel: 8, carpet: 9, snow: 10 };
+export const FLOOR = { grass: 0, road: 1, pave: 2, wood: 3, tile: 4, dirt: 5, concrete: 6, water: 7, gravel: 8, carpet: 9, snow: 10, ice: 11, metal: 12, sand: 13, midway: 14 };
 
 export function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
@@ -293,7 +293,7 @@ export function buildDepot() {
   const win = (x, y, v) => { m.g[m.i(x, y)] = WINDOW; m.windows.push({ i: m.i(x, y), x: mid(x), y: mid(y), v, area: null }); };
   [[23, 35], [28, 35], [33, 35], [9, 35], [15, 35], [41, 35], [47, 35], [10, 7], [15, 7], [23, 7], [30, 7], [36, 7], [44, 7]].forEach(([x, y]) => win(x, y, 0)); [[6, 26], [6, 32], [6, 12], [6, 18], [51, 26], [51, 32], [51, 10], [51, 17]].forEach(([x, y]) => win(x, y, 1));
   const put = (k, x, y, w = 1, h = 1, o = {}) => { for (let a = 0; a < w; a++) for (let b = 0; b < h; b++) m.g[m.i(x + a, y + b)] = LOW; m.props.push({ k, x: (x + w / 2) * CELL, y: (y + h / 2) * CELL, r: ((x * 7 + y * 13) % 10) / 10, ...o }); };
-  // garage: two buses on the floor, one of them the way out
+  // garage: two buses on the floor, one of them worth fixing
   put('bus', 24, 11, 6, 2, { a: 0 }); put('wreckbus', 32, 16, 6, 2, { a: 0 }); put('crate', 21, 18); put('crate', 22, 18); put('crate', 38, 9); put('shelf', 20, 8); put('shelf', 21, 8); put('crate', 24, 19);
   put('car', 9, 10, 2, 1); put('wreckbus', 10, 15, 6, 2, { a: 0 }); put('crate', 17, 9); put('crate', 8, 20);
   for (const y of [25, 28, 31]) { put('bench', 23, y, 3, 1); put('bench', 30, y, 3, 1); }
@@ -304,7 +304,7 @@ export function buildDepot() {
   T('wall', 20.1, 26, { gun: 'compact', side: 'l' }); T('wall', 36, 24, { gun: 'pump', side: 'r' }); T('wall', 7, 24, { gun: 'revolver', side: 'l' }); T('wall', 20, 16.6, { gun: 'carbine', side: 'l' }); T('wall', 50, 29, { gun: 'drum', side: 'r' }); T('wall', 7, 15, { gun: 'hunting', side: 'l' }); T('wall', 41, 18, { gun: 'lmg', side: 'l' }); T('wall', 33, 8, { gun: 'double', side: 't' });
   T('perk', 35, 34, { perk: 'samaritan', free: 1 }); T('perk', 39, 34, { perk: 'gut' }); T('perk', 8, 34, { perk: 'wind' }); T('perk', 18, 8, { perk: 'hands' }); T('perk', 39, 21, { perk: 'tap' }); T('perk', 50, 13, { perk: 'mule' });
   T('power', 42, 21); T('upgrade', 46, 8.2); T('crate', 14, 34); T('crate', 38, 18); T('crate', 48, 34); T('crate', 8, 9);
-  T('trap', 27.98, 20.6, { w: 3, name: 'Electric gate', v: 0 });
+  m.traps = [{ name: 'electric gate', z: [28.5 * CELL, 22.5 * CELL, 2.4, 1.1], fx: 'zap', dmg: .5 }]; T('trap', 27.98, 20.6, { ...m.traps[0] }); m.secret = { parts: ['spark plugs', 'fuel pump', 'steering wheel'], what: 'the old bus', how: 'Fit the parts', wait: 'The engine needs 75 seconds to warm up', done: 'The old bus runs' };
   T('part', 17, 33, { part: 0 }); T('part', 49, 24, { part: 1 }); T('part', 8, 14, { part: 2 }); T('oldbus', 27, 13.6); m.start = { x: mid(28), y: mid(29.5) };
   for (let x = 0; x < W; x++) { edge(m, x, 0); edge(m, x, H - 1); } for (let y = 0; y < H; y++) { edge(m, 0, y); edge(m, W - 1, y); }
   const R = rng(5); for (let n = 0; n < 40; n++) { const x = 1 + Math.floor(R() * (W - 2)), y = 1 + Math.floor(R() * (H - 2)); if (m.out[m.i(x, y)] && (x < 4 || x > 53 || y < 5 || y > 37)) m.props.push({ k: 'tree', x: mid(x), y: mid(y), r: R(), soft: 1 }); }

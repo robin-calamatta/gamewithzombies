@@ -92,6 +92,13 @@ if 'fx' in want or 'fx2' in want: # chapter two
     for v, tx in enumerate(["Ho! Ho! Ho!", "Hoooo! Ho! Ho!"]): save(f'santa{v}', HALL(mix((0, norm(undead(tx, 17, .62, .5, 7, .4, 1.1))), (0, bells(8) * .55), (0, thud(40, 1) * .5))))
 
 voices = {}
+if 'fx' in want or 'fx3' in want: # the survival maps: things that move
+    def air(fs, d, att=.05, rel=.25, buzz=2.2, wob=0): t = T(d); e = np.minimum(1, t / att) * np.minimum(1, (d - t) / rel); return sat(sum(np.sin(2 * np.pi * f * t * (1 + wob * np.sin(t * 5)) + i) + .5 * np.sin(4 * np.pi * f * t + i) + .3 * np.sin(6 * np.pi * f * t) for i, f in enumerate(fs)) * e, buzz) + .06 * bp(noise(d), 800, 3000) * e
+    save('horn', STREET(mix((0, air([233, 294, 349], .28)), (.36, air([233, 294, 349], .8)))), p=.8); save('train', HALL(air([277, 330, 415, 494], 1.5, .08, .5, 1.8)), p=.85)
+    d = 2.6; t = T(d); e = np.sin(np.pi * t / d) ** 1.4; save('rush', HALL(sat((lp(noise(d), 260) * 3 + bp(noise(d), 500, 2600) * .7 + sum(np.where((t * 7 + k * .12) % 1 < .04, 1, 0) for k in (0, 1)) * bp(noise(d), 900, 3500) * 1.6) * e, 1.6)), fade=.3)
+    save('fog', HALL(sat(air([73, 110, 147], 2.3, .18, .7, 2.6) + lp(noise(2.3), 200) * .4, 1.5)), fade=.3)
+    d = 1.1; t = T(d); save('warp', HALL(norm(np.sin(2 * np.pi * np.cumsum(180 + 1500 * (t / d) ** 2 + 60 * np.sin(t * 70)) / SR) * np.exp(-((t - .6) / .3) ** 2) + .5 * bp(noise(d), 1500, 7000) * (t / d) ** 2 * np.exp(-t * 1.2))))
+    d = 2.4; t = T(d); g = np.cumsum(np.where(rng.random(len(t)) < .0016, 1, 0) * rng.uniform(.3, 1, len(t))); save('creak', HALL(norm(bp(np.diff(g, prepend=0) * 40 + .004 * noise(d), 160, 1500, 1) * np.sin(np.pi * t / d)) + .35 * norm(np.sin(2 * np.pi * np.cumsum(95 + 40 * np.sin(t * 2.1)) / SR) * np.sin(np.pi * t / d) ** 2) + .25 * norm(lp(noise(d), 300)) * np.sin(np.pi * t / d)), fade=.2)
 if 'voice' in want:
     ROOMY = lambda x: SMALL(sat(hp(x, 90), 1.3))
     for who, text in json.loads(subprocess.check_output(['node', os.path.join(ROOT, 'tools/lines.mjs')])):
