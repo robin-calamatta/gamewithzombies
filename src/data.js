@@ -57,16 +57,21 @@ export const GUNS = {
   carbine: { name: 'Carbine', dmg: 36, rate: .115, mag: 30, pool: 150, reload: 1.8, range: 26, spread: .035, push: .8, snd: 'rifle', len: .74, cost: 1800 },
   hunting: { name: 'Hunting Rifle', dmg: 210, rate: .85, mag: 5, pool: 35, reload: 2.1, range: 38, spread: .004, pierce: 5, push: 6, snd: 'sniper', len: .95, cost: 1500 },
   lmg: { name: 'Light Machine Gun', dmg: 40, rate: .09, mag: 100, pool: 200, reload: 4.2, range: 26, spread: .06, pierce: 1, push: 1, slow: .85, snd: 'lmg', len: .95, cost: 3000 },
+  whisper: { name: 'Whisper', dmg: 33, rate: .1, mag: 32, pool: 160, reload: 1.5, range: 20, spread: .045, push: .5, quiet: 1, snd: 'hush', len: .66, cost: 1700 },
+  auto: { name: 'Auto Shotgun', dmg: 23, rate: .26, mag: 10, pool: 50, reload: 2.6, range: 12, spread: .2, pellets: 8, pierce: 1, push: 4, snd: 'auto', len: .78, cost: 2400 },
+  battle: { name: 'Battle Rifle', dmg: 88, rate: .22, mag: 20, pool: 80, reload: 2, range: 32, spread: .015, pierce: 2, push: 2.5, snd: 'battle', len: .86, cost: 2600 },
+  flame: { name: 'Flamethrower', dmg: 15, rate: .075, mag: 90, pool: 270, reload: 3, range: 7.2, spread: 0, flame: 1, push: 0, slow: .9, snd: 'flame', len: .8, box: 1 },
   thumper: { name: 'Grenade Launcher', dmg: 230, rate: .8, mag: 6, pool: 18, reload: 3, range: 20, spread: .02, lob: 'grenade', push: 0, snd: 'thump', len: .6, box: 1 },
   arc: { name: 'Arc Caster', dmg: 150, rate: .55, mag: 14, pool: 42, reload: 2.4, range: 15, spread: .05, chain: 6, push: 0, snd: 'arc', len: .75, box: 1, wonder: 1 },
 };
 // what each campaign level has on its walls, and from which level the mystery box can hold a gun
-export const WALLS = { 1: ['compact', 'pump'], 2: ['compact', 'double', 'pump'], 3: ['compact', 'revolver', 'pump'], 4: ['drum', 'pump', 'compact'], 5: ['drum', 'double', 'carbine'], 6: ['carbine', 'pump', 'drum'], 7: ['carbine', 'drum', 'pump'], 8: ['carbine', 'hunting', 'drum'], 9: ['lmg', 'carbine', 'pump'], 10: ['lmg', 'carbine', 'drum'] };
-export const BOX_FROM = { compact: 1, pump: 1, double: 1, revolver: 1, drum: 2, carbine: 3, hunting: 4, arc: 4, thumper: 5, lmg: 6 };
+export const WALLS = { 1: ['compact', 'pump'], 2: ['compact', 'double', 'pump'], 3: ['compact', 'revolver', 'pump'], 4: ['drum', 'pump', 'compact'], 5: ['drum', 'double', 'carbine'], 6: ['carbine', 'pump', 'drum'], 7: ['carbine', 'drum', 'pump'], 8: ['carbine', 'hunting', 'drum'], 9: ['lmg', 'carbine', 'pump'], 10: ['lmg', 'carbine', 'drum'],
+  11: ['carbine', 'pump', 'lmg'], 12: ['carbine', 'whisper', 'pump'], 13: ['auto', 'lmg', 'whisper'], 14: ['auto', 'carbine', 'whisper'], 15: ['lmg', 'auto', 'carbine'], 16: ['whisper', 'battle', 'auto'], 17: ['battle', 'auto', 'lmg'], 18: ['battle', 'lmg', 'whisper'], 19: ['auto', 'battle', 'lmg'], 20: ['battle', 'lmg', 'auto'] };
+export const BOX_FROM = { compact: 1, pump: 1, double: 1, revolver: 1, drum: 2, carbine: 3, hunting: 4, arc: 4, thumper: 5, lmg: 6, whisper: 11, auto: 13, battle: 15, flame: 17 };
 export const killPay = (level) => (level > 5 ? .24 : .35); // share of a zombie's points paid in cash on campaign levels
 export const AMMO_PICKUP = .18; // how much of a full load one ammo pickup gives
 export const BOX_COST = 950, START_MONEY = 500;
-export const lateMoney = (level) => (level > 1 ? Math.min(2500, START_MONEY + 250 * (level - 1)) : START_MONEY); // for somebody who joins without having played the level before
+export const lateMoney = (level) => (level > 1 ? Math.min(5500, START_MONEY + 250 * (level - 1) + Math.max(0, level - 10) * 150) : START_MONEY); // for somebody who joins without having played the level before
 export const ammoCost = (g, tier) => Math.round((g.cost || 2400) * (tier ? .6 : .3) / 50) * 50;
 export const GUN_IDS = Object.keys(GUNS);
 export const TIER_NAMES = ['', 'Mk II', 'Mk III', 'Mk IV'];
@@ -81,6 +86,9 @@ export const PERKS = {
   wind: { name: 'Second Wind', about: 'Move a fifth faster', color: '#ffc21a', cost: 1500 },
   tap: { name: 'Double Tap', about: 'Shoot a third faster', color: '#ff8a2b', cost: 2000 },
   mule: { name: 'Pack Mule', about: 'Carry a third gun', color: '#c58bff', cost: 3000 },
+  dead: { name: 'Deadeye', about: 'More critical hits, and they hit harder', color: '#e8ff5a', cost: 2500 },
+  scav: { name: 'Scavenger', about: 'Ammo pickups hold more than half again', color: '#c98a55', cost: 1500 },
+  boots: { name: 'Blast Boots', about: 'Explosions can\'t hurt you', color: '#8a9ab0', cost: 2000 },
 };
 export const PERK_IDS = Object.keys(PERKS);
 
@@ -94,6 +102,10 @@ export const ZOMBIES = [
   { id: 'bloater', hp: 170, speed: 1.4, r: .6, dmg: 12, reach: .9, pts: 90, size: 1.2 },
   { id: 'spitter', hp: 90, speed: 2, r: .42, dmg: 14, reach: .9, pts: 90, size: 1.08 },
   { id: 'green', hp: 12000, speed: 2.3, r: 1.25, dmg: 55, reach: 2.4, pts: 2500, size: 3, heavy: 1, boss: 1, name: 'Big Green' },
+  { id: 'elf', hp: 42, speed: 5.1, r: .32, dmg: 13, reach: .85, pts: 60, size: .7 },
+  { id: 'guard', hp: 150, speed: 1.95, r: .46, dmg: 24, reach: 1, pts: 120, size: 1.08 },
+  { id: 'screamer', hp: 230, speed: 2.7, r: .42, dmg: 18, reach: .95, pts: 150, size: 1.12 },
+  { id: 'santa', hp: 46000, speed: 2.35, r: 1.2, dmg: 60, reach: 2.4, pts: 4000, size: 2.7, heavy: 1, boss: 1, name: 'The Mall Santa' },
 ];
 export const Z = Object.fromEntries(ZOMBIES.map((z, i) => [z.id, i]));
 

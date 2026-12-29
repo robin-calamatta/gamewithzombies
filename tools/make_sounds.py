@@ -51,7 +51,7 @@ def speak(text, voices, speed=1.):
     if TTS is None:
         D = sys.argv[1]; TTS = so.OfflineTts(so.OfflineTtsConfig(model=so.OfflineTtsModelConfig(kokoro=so.OfflineTtsKokoroModelConfig(model=f'{D}/model.onnx', voices=f'{D}/voices.bin', tokens=f'{D}/tokens.txt', data_dir=f'{D}/espeak-ng-data', dict_dir=f'{D}/dict', lexicon=f'{D}/lexicon-us-en.txt'), num_threads=2)))
     a = TTS.generate(text, sid=voices, speed=speed); x = resample_poly(np.array(a.samples), 147, 80); i = np.where(np.abs(x) > .012)[0]; return x[max(0, i[0] - 400):i[-1] + 2500] if len(i) else x
-CAST = dict(june=(9, 1.03, 1.0), dutch=(17, .95, .95), kit=(2, 1.1, 1.03), sully=(16, 1.04, .99), doc=(5, 1.0, .98), abel=(27, .88, .93), moose=(14, 1.0, .88), wren=(10, .95, .98), pip=(18, 1.15, 1.1), nan=(21, .92, .92), rook=(11, 1.0, .9), vera=(7, 1.08, 1.0), echo=(8, 1.05, 1.0), hattie=(20, 1.0, .93), quill=(25, 1.02, 1.03), lou=(13, 1.0, .86), basil=(26, 1.08, 1.02), ray=(15, 1.05, 1.0), sarge=(12, 1.05, .9), miko=(4, 1.18, 1.05), little=(29, .85, 1.14)) # voice, speed, size
+CAST = dict(june=(9, 1.03, 1.0), dutch=(17, .95, .95), kit=(2, 1.1, 1.03), sully=(16, 1.04, .99), doc=(5, 1.0, .98), abel=(27, .88, .93), moose=(14, 1.0, .88), wren=(10, .95, .98), pip=(18, 1.15, 1.1), nan=(21, .92, .92), rook=(11, 1.0, .9), vera=(7, 1.08, 1.0), echo=(8, 1.05, 1.0), hattie=(20, 1.0, .93), quill=(25, 1.02, 1.03), lou=(13, 1.0, .86), basil=(26, 1.08, 1.02), ray=(15, 1.05, 1.0), sarge=(12, 1.05, .9), miko=(4, 1.18, 1.05), little=(29, .85, 1.14), theo=(14, 1.02, .95)) # voice, speed, size
 def june(x): # a hand radio: squelch opens, a thin crushed voice over hiss, squelch closes
     x = norm(x); y = bp(x, 420, 3100, 3); y = sat(norm(y), 3.2); hold = 5; y = np.repeat(y[::hold], hold)[:len(y)]; y = np.round(y * 40) / 40; y = bp(y, 380, 3300, 2); t = np.arange(len(y)) / SR; e = lp(np.abs(x), 12); e /= e.max() + 1e-9
     fade = 1 - .28 * np.clip(np.interp(t, np.arange(0, t[-1] + 1, .35), rng.uniform(-1.2, 1, len(np.arange(0, t[-1] + 1, .35)))), 0, 1); hiss = bp(noise(len(y) / SR + .01)[:len(y)], 700, 3600); y = norm(y) * fade + hiss * (.045 + .05 * (1 - np.clip(e * 3, 0, 1))) + .35 * crackle(len(y) / SR + .02, 5, 2200)[:len(y)]
@@ -85,6 +85,12 @@ if 'fx' in want:
     for v, (tx, r) in enumerate([("Rooooooaaaaar!", .42), ("Haaaaaaaaargh!", .4)]): save(f'roar{v}', HALL(undead(tx, 17, .7, r, 7, .5, .8)))
     for v, (tx, r) in enumerate([("Raaaaaaaaaaargh!", .32), ("Gooooooooaaaaah!", .34)]): save(f'boss{v}', HALL(mix((0, undead(tx, 17, .65, r, 9, .6, 1.1)), (0, thud(40, 1) * .6))))
 
+if 'fx' in want or 'fx2' in want: # chapter two
+    for v in range(3): save(f'hush{v}', mix((0, bp(noise(.09), 500, 2600) * np.exp(-T(.09) * 55)), (0, thud(170, .06) * .5), (.025, clack(2600) * .35)), p=.55); save(f'auto{v}', mix((0, blast(1.35, 1, 1.2, 1.2)), (.07, clack(1500, .04) * .4)), p=.85); save(f'battle{v}', mix((0, blast(1.15, 1.25, 1.6, 1.1)), (.06, clack(2000) * .25)), p=.85); save(f'flame{v}', STREET(norm((lp(noise(.3), 900) + .5 * bp(noise(.3), 900, 3800) + .5 * crackle(.3, 60, 1500)) * np.sin(np.pi * T(.3) / .3) ** .7)), p=.5)
+    for v, (tx, sid, r2) in enumerate([("Aaaaaaaaaaaaaah!", 2, 1.02), ("Eeeeeaaaaaaaah!", 9, 1.06)]): x = undead(tx, sid, .55, r2, 7, .6, .15); save(f'shriek{v}', HALL(mix((0, norm(x)), (0, norm(sweep(900, 2300, len(x) / SR, 1.5) * np.sin(np.pi * np.linspace(0, 1, len(T(len(x) / SR))))) * .22))))
+    bells = lambda n=5: mix(*[(i * .13, norm(sum(hp(np.sin(2 * np.pi * f * T(.25)), 2000) * np.exp(-T(.25) * 22) for f in rng.uniform(4200, 7800, 5))) * .4) for i in range(n)])
+    for v, tx in enumerate(["Ho! Ho! Ho!", "Hoooo! Ho! Ho!"]): save(f'santa{v}', HALL(mix((0, norm(undead(tx, 17, .62, .5, 7, .4, 1.1))), (0, bells(8) * .55), (0, thud(40, 1) * .5))))
+
 voices = {}
 if 'voice' in want:
     ROOMY = lambda x: SMALL(sat(hp(x, 90), 1.3))
@@ -95,9 +101,12 @@ if 'voice' in want:
 LOOPS = {}
 if 'music' in want:
     # every track is two layers of the same 32 bars: "lo" is already moving, "hi" joins when the fight starts
-    for f in os.listdir(OUT):
-        if f.startswith('m_'): os.remove(os.path.join(OUT, f))
-    kick = sat(sweep(165, 44, .3, 26) * np.exp(-T(.3) * 11), 2.8); snare = norm(mix((0, bp(noise(.24), 800, 8000) * np.exp(-T(.24) * 17)), (0, sweep(290, 175, .16) * np.exp(-T(.16) * 22) * .9))); hatc = hp(noise(.05), 7500) * np.exp(-T(.05) * 85); hato = hp(noise(.22), 6500) * np.exp(-T(.22) * 14); crash = hp(noise(1.8), 3500) * np.exp(-T(1.8) * 2.4); tomf = lambda f: sat(sweep(f * 1.9, f, .4, 15) * np.exp(-T(.4) * 8), 2); anvil = metal(410, .4, 14)
+    # 'music new' only makes the tracks that are missing
+    LOOPS = json.load(open(os.path.join(OUT, 'index.json'))).get('loops', {}) if 'new' in want else {}
+    if 'new' not in want:
+        for f in os.listdir(OUT):
+            if f.startswith('m_'): os.remove(os.path.join(OUT, f))
+    kick = sat(sweep(165, 44, .3, 26) * np.exp(-T(.3) * 11), 2.8); snare = norm(mix((0, bp(noise(.24), 800, 8000) * np.exp(-T(.24) * 17)), (0, sweep(290, 175, .16) * np.exp(-T(.16) * 22) * .9))); hatc = hp(noise(.05), 7500) * np.exp(-T(.05) * 85); hato = hp(noise(.22), 6500) * np.exp(-T(.22) * 14); crash = hp(noise(1.8), 3500) * np.exp(-T(1.8) * 2.4); tomf = lambda f: sat(sweep(f * 1.9, f, .4, 15) * np.exp(-T(.4) * 8), 2); anvil = metal(410, .4, 14); sleigh = norm(sum(np.sin(2 * np.pi * f * T(.16)) for f in (4310, 5170, 6230, 7010, 7940)) * np.exp(-T(.16) * 26) + .3 * hp(noise(.16), 6000) * np.exp(-T(.16) * 40))
     def gtr(f, d, mute=0): # a distorted fifth through a speaker cabinet
         t = T(d); x = sum(saw(f * m * (1 + dt), d) for m in (1, 1.498, 2) for dt in (-.003, .003)); e = np.exp(-t * (16 if mute else 2.2)) * np.minimum(1, t / .003) * np.minimum(1, (d - t) / .01); return norm(lp(hp(np.tanh(x * e * 2.6), 90), 3600, 3))
     def bass(f, d): t = T(d); return sat(lp(saw(f, d) + .6 * np.sin(2 * np.pi * f * t), 500) * np.exp(-t * 3) * np.minimum(1, t / .004), 2.2)
@@ -113,9 +122,13 @@ if 'music' in want:
         'chase': (172, 43.65, [0, 0, -4, -2, 0, 0, 3, 5], 'x.x.x.xxo...x.x.', 'break', [(0, 12), (8, 15), (16, 14), (24, 10), (32, 12), (40, 19), (48, 17), (56, 15)]),
         'dark':  (100, 34.6, [0, 0, 1, 1, 0, 0, 6, 5], '..xx..x...xx..o.', 'half', [(0, 12), (12, 13), (24, 18), (32, 17), (44, 13), (56, 12)]),
         'depot': (132, 41.2, [0, 3, 0, 5, 0, 3, 7, 6], 'x.xx.xx.o.xx.xo.', 'rock', [(0, 12), (6, 11), (12, 12), (18, 15), (32, 19), (38, 18), (44, 15), (50, 12)]),
+        'mall':  (124, 36.7, [0, 0, 1, 0, 5, 5, 1, -1], 'x.x.o.xxx.x.o.x.', 'bells', [(0, 24), (3, 23), (6, 24), (10, 19), (16, 20), (22, 19), (28, 18), (32, 24), (35, 25), (38, 24), (42, 27), (48, 25), (56, 19)]),
+        # the tune is Shchedryk (Mykola Leontovych, 1916), better known as Carol of the Bells
+        'santa': (160, 34.65, [0, 0, 0, 0, -4, -4, -2, 1], 'xxxxo.xxxxo.xxo.', 'double', [n for b in range(5) for n in ((b * 12, 27), (b * 12 + 4, 26), (b * 12 + 6, 27), (b * 12 + 8, 24))] + [(60, 24)]),
         'boss':  (156, 32.7, [0, 0, 1, 0, 0, 0, 3, 1], 'xxxxo.xxxxxxo.o.', 'double', [(0, 24), (4, 25), (8, 24), (12, 19), (16, 20), (24, 19), (32, 24), (36, 27), (40, 25), (48, 24), (56, 20)]),
     }
     for name, (bpm, root, steps, riff, kit, mel) in TRACKS.items():
+        if 'new' in want and name in LOOPS and os.path.exists(os.path.join(OUT, f'm_{name}_hi.mp3')): continue
         B = 60 / bpm; Q = B / 4; bars = 32; Ls = bars * 4 * B; N = int(SR * Ls); lo = np.zeros(N + SR * 5); hi = np.zeros(N + SR * 5); r2 = np.random.default_rng(len(name) * 7)
         def at(y, o, x, g=1.): i = int(o * SR); n = min(len(x), len(y) - i); y[i:i + n] += x[:n] * g
         chug = {n: (norm(gtr(root * 2 * S(n), Q * .95, 1)), norm(gtr(root * 2 * S(n), Q * 2.6))) for n in set(steps)}; bs = {n: norm(bass(root * 2 * S(n), Q * 1.9)) for n in set(steps)}
@@ -129,11 +142,13 @@ if 'music' in want:
             for k, c in enumerate(riff): # guitars
                 if c == '.' or (half and k > 7 and b % 2): continue
                 x = chug[n][c == 'o']; at(hi, s + k * Q, x, .3 if c == 'x' else .36)
-            K = {'rock': [0, 6, 8, 10], 'four': [0, 4, 8, 12], 'metal': [0, 3, 8, 11], 'break': [0, 5, 10], 'half': [0, 7, 10], 'double': list(range(0, 16, 1 if full else 2))}[kit]; Sn = {'half': [8], 'break': [4, 12, 15] if b % 2 else [4, 12]}.get(kit, [4, 12])
+            K = {'rock': [0, 6, 8, 10], 'four': [0, 4, 8, 12], 'metal': [0, 3, 8, 11], 'break': [0, 5, 10], 'half': [0, 7, 10], 'bells': [0, 6, 8, 14], 'double': list(range(0, 16, 1 if full else 2))}[kit]; Sn = {'half': [8], 'break': [4, 12, 15] if b % 2 else [4, 12]}.get(kit, [4, 12])
             if half: K = [0, 8] if kit != 'double' else [0, 3, 6, 8, 11, 14]; Sn = [8]
             for k in K: at(hi, s + k * Q, kick, .62 if kit != 'double' else .46)
             for k in Sn: at(hi, s + k * Q, snare, .5)
             for k in range(0, 16, 2): at(hi, s + k * Q, hato if (full and k % 4 == 2) else hatc, .13 if full else .16)
+            if kit == 'bells' or name == 'santa': # sleigh bells
+                for k in range(0, 16, 2): at(lo, s + k * Q, sleigh, .13 if k % 4 == 0 else .07)
             if kit == 'metal' and not half: at(hi, s + 6 * Q, anvil, .16); at(hi, s + 14 * Q, anvil, .12)
             if b % 8 == 0: at(hi, s, crash, .26)
             if b % 4 == 3:

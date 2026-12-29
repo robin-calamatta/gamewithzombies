@@ -1,10 +1,11 @@
 // Chapter one: ten places. Most are routes that run left to right (see routes.js): pieces are [kind, width, options],
 // gate names a fence that opens when the step with the same gate is done, and side is a job you go back for.
 // Everything you hear is June, on the radio from a fire lookout tower. Write her like somebody calm who has done this before.
-export const CHAPTERS = [{ name: 'Twelve Years Later', from: 1, to: 10 }];
+import { MALL_LEVELS, MALL_TAPES } from './mall.js';
+export const CHAPTERS = [{ name: 'Twelve Years Later', from: 1, to: 10 }, { name: 'Closing Time', from: 11, to: 20 }];
 const J = (...t) => t.map((x) => ['june', x]);
 
-export const LEVELS = [
+export const LEVELS = [ // eleven and up live in mall.js
   { n: 1, name: 'Wake Up Call', place: 'Maple Street', theme: 'suburb', look: 'dusk', music: ['road', 'chase'], seed: 11, par: 230, rate: 0.52, cap: 18, sleepers: 14, mix: { walker: 1 }, chest: ['compact', 'ammo'],
     pieces: [['run', 13], ['room', 9, { id: 'house' }], ['run', 11, { gate: 'a' }], ['locked', 8, { id: 'shed', name: 'garage' }], ['run', 15, { loot: 1 }], ['square', 19, { id: 'corner', gate: 'b' }], ['run', 13, { id: 'k' }], ['end', 15]],
     intro: J("Bus, this is Lookout. My name's June. I can see your street from up here, and you are not alone down there.", "All you've got is that pistol. But there are gun boards along the way, and whoever stocks them still takes cash."),
@@ -64,14 +65,16 @@ export const LEVELS = [
     steps: [ { type: 'clear', n: 18, boost: 2, gate: 'a', text: 'Fight through the tunnel', say: J("He's on the field, and there's no other way out. Clear the tunnel first.") }, { type: 'goto', at: 'field', r: 9, text: 'Step onto the field', say: J("Whatever happens, keep moving. I'm right here with you.") },
       { type: 'boss', at: 'field', boss: 'green', gate: 'b', text: 'Put Big Green down', say: J("When the ground turns red, get off it! Watch for the charge!") }, { type: 'exit', text: 'Get to the bus', say: J("He's down. He is actually down. Get on that bus, all of you. North's wide open, and I'll be on the radio the whole way.") } ] },
 ];
+LEVELS.push(...MALL_LEVELS); export const LAST = LEVELS.length;
 const KEY = { H: 'house', Y: 'house2', S: 'store', F: 'gas', O: 'offices', G: 'garage', P: 'park', K: 'church', A: 'school', L: 'lot', D: 'depot', E: 'field' };
 for (const l of LEVELS) { if (l.layout) l.layout = l.layout.map((r) => [...r].map((c) => KEY[c])); else { l.start = 'start'; l.bus = 'bus'; } }
 
 // what June says when things happen, whatever the level
 export const RADIO = {
+  scream: ["She's calling them! Shut her up!"], guard: ["He's got a shield. Shove him, or go around."], gifts: ["Presents! Move, move!"],
   down: ["Man down! Somebody get to them!", "You've got one on the ground. Go, go!"], solo: ["Hey. Hey! Stay with me. Get up."], up: ["Good. That's everybody standing."], horde: ["Big group coming in. Backs together.", "Here comes another wave."], linger: ["You've been there too long. They know exactly where you are.", "Bus, keep moving. It only gets worse if you wait."], brute: ["That one's big. When he roars, step to the side."], key: ["That's the key. It's back the way you came, if you want it."], side: ["Nice find. Worth the walk."], half: ["Halfway there. Hold on."], bosslow: ["He's slowing down! Don't stop now!"],
   start: ["Lookout here. Board the windows, count your bullets, and find the power. I'll keep watch."], power: ["Lights are on. The perk machines should work now."], dogs: ["I hear dogs. A lot of dogs."], big: ["Bus, he's back. Big Green is back."], part: ["That looks like it came off a bus. Hang on to it."], ready: ["The old bus is running! You can leave right now, or stay and push your luck."], round: ["Another one down. Breathe. Reload."], lose: ["Bus? Bus, come in. ...Bus?"], check: ["Okay. We try that again."],
 };
 // what finishing a level unlocks for good
-export const REWARDS = { 3: { perk: 'wind' }, 4: { perk: 'hands' }, 5: { perk: 'samaritan' }, 6: { perk: 'tap' }, 8: { perk: 'gut' }, 9: { perk: 'mule' } };
-export const TAPES = ['Tape 1: "Day nine. The cheerleader still hasn\'t turned. The driver says that\'s luck. I took a sample anyway."', 'Tape 2: "If you find this, we went to the highway. Leave a light on."', 'Tape 3: "The army trucks came before the first bite. Before. Why would they come before?"', 'Tape 4: "They don\'t fight each other any more. It\'s like somebody told them not to."', 'Tape 5: "Dr. Imani signed the transfer papers. Ask her where the first patient went."', 'Tape 6: "The nests grow toward the north. Like plants to a window."', 'Tape 7: "I hear humming in the static. My wife hears it too. She\'s been dead for a week."', 'Tape 8: "Abel here. If the girl is alive, do not take her to them. Do not..." (the rest is wiped)', 'Tape 9: "There\'s a woman in the fire tower who talks all night to nobody. I hope somebody answers her."', 'Tape 10: "Patient Zero isn\'t a who we lost. It\'s a who we kept."'];
+export const REWARDS = { 3: { perk: 'wind' }, 4: { perk: 'hands' }, 5: { perk: 'samaritan' }, 6: { perk: 'tap' }, 8: { perk: 'gut' }, 9: { perk: 'mule' }, 12: { perk: 'dead' }, 15: { perk: 'scav' }, 18: { perk: 'boots' } };
+export const TAPES = ['Tape 1: "Day nine. The cheerleader still hasn\'t turned. The driver says that\'s luck. I took a sample anyway."', 'Tape 2: "If you find this, we went to the highway. Leave a light on."', 'Tape 3: "The army trucks came before the first bite. Before. Why would they come before?"', 'Tape 4: "They don\'t fight each other any more. It\'s like somebody told them not to."', 'Tape 5: "Dr. Imani signed the transfer papers. Ask her where the first patient went."', 'Tape 6: "The nests grow toward the north. Like plants to a window."', 'Tape 7: "I hear humming in the static. My wife hears it too. She\'s been dead for a week."', 'Tape 8: "Abel here. If the girl is alive, do not take her to them. Do not..." (the rest is wiped)', 'Tape 9: "There\'s a woman in the fire tower who talks all night to nobody. I hope somebody answers her."', 'Tape 10: "Patient Zero isn\'t a who we lost. It\'s a who we kept."', ...MALL_TAPES];

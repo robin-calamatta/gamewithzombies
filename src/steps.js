@@ -1,6 +1,6 @@
 // The kinds of mission. start() sets up, tick() returns true when done, show() is what players see,
 // use() offers something to press, goal() tells computer players where to go.
-import { CELL, Z } from './data.js';
+import { CELL, Z, ZOMBIES } from './data.js';
 const H = Math.hypot, near = (sim, at, r) => sim.up().filter((p) => H(p.x - at.x, p.y - at.y) < r);
 const mark = (a, k = 'goal') => [a.x, a.y, k];
 
@@ -37,17 +37,40 @@ export const STEPS = {
     show: (sim) => ({ marks: sim.s.nests.filter((n) => n.hp > 0).map((n) => mark(n)), count: [sim.s.nests.filter((n) => n.hp <= 0).length, sim.s.nests.length] }),
     goal(sim, d, st, p) { const n = sim.s.nests.filter((q) => q.hp > 0).sort((a, b) => H(a.x - p.x, a.y - p.y) - H(b.x - p.x, b.y - p.y))[0]; return n ? { x: n.x, y: n.y, shoot: 1 } : p; } },
 
-  switch: { start(sim, d, st) { st.t = d.limit; st.boost = 1; const a = sim.anchor(d.at); sim.ev('siren', { x: a.x, y: a.y }); }, tick(sim, d, st, dt) { st.t -= dt; if (st.t <= 0 && !st.late) { st.late = 1; st.boost = 4; sim.toast('Too late', 'The whole town is awake. Shut it off!'); } if (sim.tick % 240 === 0) sim.ev('siren', { x: sim.anchor(d.at).x, y: sim.anchor(d.at).y }); return !!st.off; },
-    use(sim, p, add) { const a = sim.anchor(sim.stepDef.at); add(a.x, a.y, 2.4, { text: 'Shut off the siren', hold: 3, act: () => { sim.s.st.off = 1; sim.ev('sirenoff', { x: a.x, y: a.y }); sim.points(p, 400); } }); },
+  switch: { start(sim, d, st) { st.t = d.limit; st.boost = 1; const a = sim.anchor(d.at); sim.ev('siren', { x: a.x, y: a.y }); }, tick(sim, d, st, dt) { st.t -= dt; if (st.t <= 0 && !st.late) { st.late = 1; st.boost = 4; sim.toast('Too late', d.late || 'The whole town is awake. Shut it off!'); } if (sim.tick % 240 === 0) sim.ev('siren', { x: sim.anchor(d.at).x, y: sim.anchor(d.at).y }); return !!st.off; },
+    use(sim, p, add) { const a = sim.anchor(sim.stepDef.at); add(a.x, a.y, 2.4, { text: sim.stepDef.use || 'Shut off the siren', hold: 3, act: () => { sim.s.st.off = 1; sim.ev('sirenoff', { x: a.x, y: a.y }); sim.points(p, 400); } }); },
     show: (sim, d, st) => ({ marks: [mark(sim.anchor(d.at))], time: Math.max(0, st.t), warn: st.late || st.t < 20 ? 1 : 0, siren: 1 }), goal: (sim, d) => ({ ...sim.anchor(d.at), hold: 1 }) },
 
-  escort: { start(sim, d) { const a = sim.anchor(d.at); sim.s.npcs.push({ i: sim.id(), npc: 1, k: 'abel', x: a.x, y: a.y, a: 0, hp: 420, mx: 420, follow: 1, safe: 0, slot: 0 }); },
-    tick(sim, d) { const n = sim.s.npcs[0], b = sim.anchor(d.to); if (n.hp <= 0) { sim.finish(false, 'abel'); return false; } if (H(n.x - b.x, n.y - b.y) < 6) { n.safe = 1; n.follow = 0; sim.ev('saved', { x: n.x, y: n.y }); return true; } return false; },
-    show: (sim, d) => ({ marks: [mark(sim.anchor(d.to), 'exit'), mark(sim.s.npcs[0], 'friend')], bar: Math.max(0, sim.s.npcs[0].hp / sim.s.npcs[0].mx), barName: 'Abel' }), goal: (sim, d) => sim.anchor(d.to) },
+  escort: { start(sim, d, st) { st.boost = d.boost; const a = sim.anchor(d.at); sim.s.npcs.push({ i: sim.id(), npc: 1, k: d.who || 'abel', x: a.x, y: a.y, a: 0, hp: 420, mx: 420, follow: 1, safe: 0, slot: 0 }); },
+    tick(sim, d) { const n = sim.s.npcs[0], b = sim.anchor(d.to); if (n.hp <= 0) { sim.finish(false, d.who || 'abel'); return false; } if (H(n.x - b.x, n.y - b.y) < 6) { n.safe = 1; n.follow = 0; sim.ev('saved', { x: n.x, y: n.y }); return true; } return false; },
+    show: (sim, d) => ({ marks: [mark(sim.anchor(d.to), 'exit'), mark(sim.s.npcs[0], 'friend')], bar: Math.max(0, sim.s.npcs[0].hp / sim.s.npcs[0].mx), barName: d.whoName || 'Abel' }), goal: (sim, d) => sim.anchor(d.to) },
 
   payload: { start(sim, d) { const a = sim.anchor(d.path[0]), hp = d.hp * (1 + (sim.crew() - 1) * .35); sim.s.bus = { bus: 1, x: a.x + 5, y: a.y, a: 0, hp, mx: hp }; for (const p of sim.s.players) sim.teleport(p, a.x + 5 + (Math.random() * 4 - 2), a.y + 2.6); },
     tick(sim, d, st, dt) { const b = sim.s.bus, end = sim.anchor(d.path[1]); if (b.hp <= 0) { sim.finish(false, 'bus'); return false; } const c = near(sim, b, 8.5).length; b.go = c ? 1 : 0; if (c) { b.x += d.speed * (1 + (c - 1) * .12) * dt; if (sim.tick % 30 === 0) b.hp = Math.min(b.mx, b.hp + 4); } return b.x > end.x - 6; },
     show(sim, d) { const b = sim.s.bus, e = sim.anchor(d.path[1]), s = sim.anchor(d.path[0]); return { marks: [mark(b, 'friend')], bar: Math.max(0, b.hp / b.mx), barName: 'Bus', prog: Math.min(1, (b.x - s.x) / (e.x - 6 - s.x)), warn: b.go ? 0 : 1 }; }, goal: (sim, d, st, p) => ({ x: sim.s.bus.x + 1, y: sim.s.bus.y + (p.y > sim.s.bus.y ? 2.8 : -2.8) }) },
 
-  boss: { start(sim, d) { const a = sim.anchor(d.at); sim.s.bossDead = 0; sim.spawn(Z[d.boss], a.x + 6 * CELL, a.y, { st: 1, quest: 1, cd: 3 }); sim.ev('bossin', { name: 'Big Green' }); }, tick: (sim) => !!sim.s.bossDead, show: () => ({ marks: [] }), goal: (sim, d, st, p) => { const z = sim.s.z.find((q) => q.quest); return z ? { x: z.x, y: z.y, shoot: 1, far: 9 } : p; } },
+  // walk over everything on the list
+  grab: { start(sim, d, st) { st.boost = d.boost; st.in = 0; const names = ['Blankets', 'Medicine', 'Gas can', 'Boots', 'Batteries', 'Canned soup', 'Winter coats', 'A map']; d.at.forEach((k, n) => { const a = sim.anchor(k); sim.item('sup', a.x, a.y, { name: names[n % 8], part: n % 4 }); }); }, tick: (sim, d, st) => st.in >= d.at.length,
+    show: (sim, d, st) => ({ marks: sim.s.items.filter((i) => i.k === 'sup').map((i) => mark(i)), count: [st.in || 0, d.at.length] }), goal(sim, d, st, p) { return sim.s.items.filter((i) => i.k === 'sup').sort((a, b) => H(a.x - p.x, a.y - p.y) - H(b.x - p.x, b.y - p.y))[0] || p; } },
+
+  // waves against a boarded hall, with time to rebuild in between
+  siege: { start(sim, d, st) { st.w = 0; st.left = 0; st.rest = 12; st.solo = 1; st.in = 0; sim.s.boards = sim.s.boards.map(() => 6); },
+    tick(sim, d, st, dt) {
+      const s = sim.s; if (st.rest > 0) { st.rest -= dt; if (st.rest <= 0) { st.w++; st.mop = 0; st.left = Math.round(d.size * (1 + (st.w - 1) * .38) * (1 + (sim.crew() - 1) * .45) * sim.diff.rate); sim.toast(`Wave ${st.w} of ${d.waves}`, st.w === d.waves ? 'The last one' : ''); sim.ev('growl', { i: 0, k: 0, x: s.players[0]?.x, y: s.players[0]?.y }); } return false; }
+      const up = s.z.filter((z) => z.awake).length; st.in -= dt; if (st.left > 0 && st.in <= 0 && up < sim.lv.cap) { st.in = Math.max(.25, 1.15 - st.w * .16) / (1 + (sim.crew() - 1) * .35); const w = sim.spawnAt(); if (w) { sim.spawn(sim.pick(sim.lv.mix), w.x, w.y, { st: 1 }); st.left--; } }
+      if (st.left <= 0) { st.mop += dt; if (st.mop > 45) for (const z of [...s.z]) if (!z.dead) sim.vanish(z); if (!s.z.some((z) => !z.dead)) { if (st.w >= d.waves) return true; st.rest = 15; sim.ev('roundend', { n: st.w }); for (const p of s.players) if (p.st === 2) sim.respawn(p); } } return false;
+    },
+    show: (sim, d, st) => (st.rest > 0 ? { text: 'Board up the shopfronts', marks: sim.map.windows.filter((w, k) => sim.s.boards[k] < 3).map((w) => [w.x, w.y, 'hold']), time: st.rest } : { text: `Wave ${st.w} of ${d.waves}`, marks: [], count: [st.left + sim.s.z.length, 0] }), goal: (sim) => sim.anchor('mid') },
+
+  // find the ones that matter
+  hunt: { start(sim, d, st) { st.boost = d.boost; for (const k of d.at) { const a = sim.anchor(k); sim.spawn(Z[d.z], a.x, a.y, { quest: 1, sleep: 1, cd: 1.2 }); } }, tick: (sim) => !sim.s.z.some((z) => z.quest && !z.dead),
+    show(sim, d) { const l = sim.s.z.filter((z) => z.quest && !z.dead); return { marks: l.map((z) => [z.x, z.y, 'foe']), count: [d.at.length - l.length, d.at.length] }; }, goal(sim, d, st, p) { const z = sim.s.z.filter((q) => q.quest && !q.dead).sort((a, b) => H(a.x - p.x, a.y - p.y) - H(b.x - p.x, b.y - p.y))[0]; return z ? { x: z.x, y: z.y, shoot: 1, far: 7 } : p; } },
+
+  // a wall of fire comes from the left. It is slower when somebody is on the ground, never when you dawdle
+  flee: { start(sim, d, st) { st.x = sim.anchor(sim.lv.start).x - d.lead; }, tick(sim, d, st, dt) {
+      const up = sim.up(), last = up.length ? Math.min(...up.map((p) => p.x)) : st.x, gap = last - st.x; st.x += d.speed * (sim.s.players.some((p) => p.st === 1) ? .12 : gap > 36 ? 3.2 : gap > 24 ? 1.6 : 1) * (sim.diff.rate < 1 ? .85 : 1) * dt; if (sim.tick % 15 === 0) { for (const p of up) if (p.x < st.x) { sim.hurt(p, 13, st.x, p.y, 1); p.slow = 0; } for (const z of [...sim.s.z]) if (!z.dead && z.x < st.x - .5) sim.hit(z, 1e6, null, { gore: 2 }); }
+      return up.length > 0 && !sim.s.players.some((p) => p.st === 1) && up.every((p) => p.x > sim.anchor(d.to).x - 9); },
+    show: (sim, d, st) => ({ marks: [mark(sim.anchor(d.to))], fire: Math.round(st.x * 10) / 10 }), goal: (sim, d) => ({ ...sim.anchor(d.to), rush: 1 }) },
+
+  boss: { start(sim, d) { const a = sim.anchor(d.at); sim.s.bossDead = 0; sim.spawn(Z[d.boss], a.x + 6 * CELL, a.y, { st: 1, quest: 1, cd: 3 }); sim.ev('bossin', { name: ZOMBIES[Z[d.boss]].name }); }, tick: (sim) => !!sim.s.bossDead, show: () => ({ marks: [] }), goal: (sim, d, st, p) => { const z = sim.s.z.find((q) => q.quest); return z ? { x: z.x, y: z.y, shoot: 1, far: 9 } : p; } },
 };
