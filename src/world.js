@@ -4,6 +4,7 @@ export class World {
   constructor(delay) { this.delay = delay; this.f = []; this.off = null; this.jit = 0; }
   push(o, z, now) {
     if (this.map) for (let k = 0; k < this.map.doors.length; k++) this.map.setDoor(k, !!(o.dr >> k & 1)); // gates that opened on the host's computer open here too
+    if (this.map && o.sa) this.map.dock(o.sa[1] ? o.sa[0] : -1);
     const last = this.f[this.f.length - 1]; if (last && o.t < last.o.t - .5) { this.f = []; this.off = null; } // somebody else took over, or a checkpoint
     const off = now / 1000 - o.t; if (this.off === null) this.off = off; else { this.jit = Math.max(this.jit * .995, Math.abs(off - this.off)); this.off += (off - this.off) * (off < this.off ? .2 : .02); }
     const ix = new Map(); for (let k = 0; k < z.length; k += 6) ix.set(z[k], k); this.f.push({ o, z, ix }); if (this.f.length > 12) this.f.shift();

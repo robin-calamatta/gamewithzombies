@@ -95,6 +95,7 @@ voices = {}
 if 'fx' in want or 'fx3' in want: # the survival maps: things that move
     def air(fs, d, att=.05, rel=.25, buzz=2.2, wob=0): t = T(d); e = np.minimum(1, t / att) * np.minimum(1, (d - t) / rel); return sat(sum(np.sin(2 * np.pi * f * t * (1 + wob * np.sin(t * 5)) + i) + .5 * np.sin(4 * np.pi * f * t + i) + .3 * np.sin(6 * np.pi * f * t) for i, f in enumerate(fs)) * e, buzz) + .06 * bp(noise(d), 800, 3000) * e
     save('horn', STREET(mix((0, air([233, 294, 349], .28)), (.36, air([233, 294, 349], .8)))), p=.8); save('train', HALL(air([277, 330, 415, 494], 1.5, .08, .5, 1.8)), p=.85)
+    save('bell', HALL(ring([(220, 1), (262, .5), (440, .6), (523, .4), (660, .35), (1108, .2)], 2.6, 1.7) + mix((0, thud(140, .1) * .3), (2.6 - 1 / SR, np.zeros(1)))), fade=.3)
     d = 2.6; t = T(d); e = np.sin(np.pi * t / d) ** 1.4; save('rush', HALL(sat((lp(noise(d), 260) * 3 + bp(noise(d), 500, 2600) * .7 + sum(np.where((t * 7 + k * .12) % 1 < .04, 1, 0) for k in (0, 1)) * bp(noise(d), 900, 3500) * 1.6) * e, 1.6)), fade=.3)
     save('fog', HALL(sat(air([73, 110, 147], 2.3, .18, .7, 2.6) + lp(noise(2.3), 200) * .4, 1.5)), fade=.3)
     d = 1.1; t = T(d); save('warp', HALL(norm(np.sin(2 * np.pi * np.cumsum(180 + 1500 * (t / d) ** 2 + 60 * np.sin(t * 70)) / SR) * np.exp(-((t - .6) / .3) ** 2) + .5 * bp(noise(d), 1500, 7000) * (t / d) ** 2 * np.exp(-t * 1.2))))

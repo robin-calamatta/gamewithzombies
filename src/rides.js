@@ -43,3 +43,37 @@ export function stepSea(sim, dt) {
   if (m.beam && s.power && sim.tick % 6 === 0) { const a = beamAt(s.t); for (const z of [...s.z]) { if (z.dead) continue; const d = H(z.x - m.beam.x, z.y - m.beam.y), q = Math.atan2(z.y - m.beam.y, z.x - m.beam.x), off = Math.abs(((q - a + Math.PI) % TAU + TAU) % TAU - Math.PI); if (d < 24 && off * Math.max(3, d) < 1.7) sim.hit(z, ZOMBIES[z.k].boss ? 40 : z.mx * .3, null, { gore: 2, through: 1 }); } }
 }
 export const icy = (m, x, y) => m.ice !== undefined && m.floor[m.i(Math.floor(x / CELL), Math.floor(y / CELL))] === m.ice;
+
+/* ---------- floors that carry you ---------- */
+// how fast the floor is moving here: walkways, a river, or a wave rolling up the pool every so often
+export const WAVE = 17;
+export function flowAt(m, x, y, t) { if (!m.flow2) return null; const cx = Math.floor(x / CELL), cy = Math.floor(y / CELL); if (!m.in(cx, cy)) return null; const i = m.i(cx, cy); let vx = m.flow2[i * 2], vy = m.flow2[i * 2 + 1]; if (m.wave && cx >= m.wave[0] && cy >= m.wave[1] && cx <= m.wave[2] && cy <= m.wave[3]) { const c = t % WAVE; if (c > WAVE - 3) vy -= Math.sin((c - WAVE + 3) / 3 * Math.PI) * 6.5; } return vx || vy ? [vx, vy] : null; }
+
+/* ---------- the train map: stations come to you ---------- */
+export const STAY = 42, GO = 30, FAST = 17;
+export const newStation = () => ({ k: 0, stop: 1, t: STAY });
+// how far a station still is from its place beside the train, with t seconds to go, and how fast the ground is moving
+const brake = (t) => (t < 4 ? FAST / 8 * t * t : FAST * 2 + FAST * (t - 4));
+export const ahead = (t) => brake(Math.max(0, t)), behind = (t) => -brake(Math.max(0, GO - t)), pace = (q) => (q[1] ? 0 : FAST * Math.min(1, q[2] / 4, (GO - q[2]) / 4));
+export function stepStation(sim, dt) {
+  const m = sim.map, s = sim.s, q = s.sta; if (!q) return; const P = m.plat, inside = (o) => o.y > P.y0 * CELL && o.x > (P.x0 - 1) * CELL && o.x < (P.x1 + 2) * CELL, was = q.t; q.t -= dt; const at = { x: (P.x0 + P.x1) / 2 * CELL, y: P.y0 * CELL };
+  if (q.stop) { if (was > 8 && q.t <= 8) { sim.ev('ridewarn', { k: 'train', ...at }); sim.toast('The train is leaving', 'Get back on. You have 8 seconds'); }
+    if (q.t <= 0) { q.stop = 0; q.t = GO; for (const z of [...s.z]) if (inside(z)) sim.vanish(z); s.z = s.z.filter((z) => !z.dead); for (const p of s.players) if (inside(p) && p.st < 2) { sim.teleport(p, p.x, (P.y0 - 1) * CELL); if (p.st === 0) { p.inv = 0; p.hp = Math.max(1, p.hp - 25); sim.ev('ouch', { p: p.id, x: p.x, y: p.y }); } } for (const i of s.items) if (inside(i)) i.y = (P.y0 - 1) * CELL; s.turrets = s.turrets.filter((t) => !inside(t)); sim.ev('ridego', { k: 'train', ...at }); } }
+  else if (q.t <= 0) { q.stop = 1; q.t = STAY; q.k = (q.k + 1) % m.stations.length; sim.ev('ridestop', { k: 'train', n: m.stations[q.k].name, all: 1, ...at }); }
+  if (m.docked !== (q.stop ? q.k : -1)) { m.dock(q.stop ? q.k : -1); sim.fieldAt = -1; }
+}
+
+/* ---------- the clock: everybody in the square moves to the next year ---------- */
+export const HOUR = 66;
+export function stepClock(sim, dt) {
+  const m = sim.map, s = sim.s; if (!m.eras) return; const E = m.eras; m.start = m.starts[s.era]; m.extra = E[s.era].extra; if (!s.round) return; const was = s.hour; s.hour -= dt; if (was > 5 && s.hour <= 5) sim.ev('bell', { warn: 1 }); if (s.hour > 0) return;
+  s.hour = HOUR; const next = (s.era + 1) % E.length, dx = (next - s.era) * m.span; s.era = next; m.start = m.starts[next]; m.extra = E[next].extra; const list = [s.z, s.items, s.turrets, s.pets, s.haz, s.shots]; for (const l of list) for (const o of l) o.x += dx; for (const z of s.z) m.slide(z, .4, true); for (const p of s.players) { sim.teleport(p, p.x + dx, p.y); m.slide(p, .4); } sim.hist.clear(); sim.fieldAt = -1; sim.ev('era', { dx, n: E[next].year }); }
+
+/* ---------- people on something that hangs over a drop ---------- */
+export function stepDrop(sim, dt) {
+  const m = sim.map, s = sim.s; if (!m.chasm) return; const run = m.run, q = pose(run, s.run.d), over = (o) => m.chasm[m.i(Math.floor(o.x / CELL), Math.floor(o.y / CELL))];
+  for (const z of [...s.z]) { if (z.dead) continue; z.on = aboard(run, q, z, .1) ? 1 : 0; if (!z.on && over(z)) { sim.ev('fall', { x: z.x, y: z.y, k: z.k }); sim.hit(z, 1e7, null, { gore: 0, through: 1 }); } }
+  for (const p of s.players) { if (p.bot) p.on = aboard(run, q, p, .1) ? 1 : 0; if (!over(p) || p.on) { if (!over(p)) p.safe = [p.x, p.y]; p.lost = 0; } else if ((p.lost = (p.lost || 0) + dt) > .8) { p.lost = 0; const [x, y] = p.safe || [m.start.x, m.start.y]; sim.teleport(p, x, y); } }
+  // the ride isn't a hiding place
+  if (s.run.v > 3 && s.left > 0 && over(q)) { s.climb = (s.climb || 0) + dt; if (s.climb > 3.2 && sim.up().some((p) => aboard(run, q, p, 0))) { s.climb = 0; const o = { x: q.x - Math.cos(q.a) * (run.L / 2 - .7), y: q.y - Math.sin(q.a) * (run.L / 2 - .7) }; const z = sim.spawn(sim.R() < .5 ? 0 : 1, o.x, o.y, { rise: 1, st: 1 }); if (z) z.on = 1; s.left--; } }
+}

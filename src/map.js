@@ -21,6 +21,7 @@ export class GameMap {
   blocks(code, zombie) { return code !== OPEN && !(zombie && code === WINDOW); }
   // pushes a circle out of the walls
   slide(p, r, zombie) {
+    if (this.chasm && (p.on || this.chasm[this.i(Math.floor(p.x / CELL), Math.floor(p.y / CELL))])) return; // on something that hangs over the drop
     const x0 = Math.floor((p.x - r) / CELL), x1 = Math.floor((p.x + r) / CELL), y0 = Math.floor((p.y - r) / CELL), y1 = Math.floor((p.y + r) / CELL);
     for (let k = 0; k < 2; k++) for (let cy = y0; cy <= y1; cy++) for (let cx = x0; cx <= x1; cx++) {
       if (!this.blocks(this.at(cx, cy), zombie)) continue;
@@ -59,6 +60,9 @@ export class GameMap {
     for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) { if (!ox && !oy) continue; const nx = cx + ox, ny = cy + oy; if (!ok(nx, ny)) continue; if (ox && oy && (!ok(cx + ox, cy) || !ok(cx, cy + oy) || this.g[cy * w + nx] || this.g[ny * w + cx])) continue; const d = D[ny * w + nx] + (ox && oy ? .4 : 0); if (d < best) { best = d; bx = ox; by = oy; } }
     if (!bx && !by) return null; const tx = GameMap.mid(cx + bx) - x, ty = GameMap.mid(cy + by) - y, l = Math.hypot(tx, ty) || 1; return [tx / l, ty / l];
   }
+  // the train map: which station is standing next to it, or none
+  dock(k) { if (!this.plat || this.docked === k) return; this.docked = k; const g = this.stations[k]?.g; this.plat.all.forEach((i, n) => { this.g[i] = g ? g[n] : WALL; }); this.version++; }
+  live(t) { return t.sta === undefined || t.sta === this.docked; }
   free(cx, cy) { return this.in(cx, cy) && this.g[cy * this.w + cx] === OPEN; }
 }
 
